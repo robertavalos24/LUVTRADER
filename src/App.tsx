@@ -53,6 +53,7 @@ import DisclaimerModal, { DISCLAIMER_VERSION } from "./components/DisclaimerModa
 import WeekPlannerModal from "./components/WeekPlannerModal";
 import Hero3D from "./components/Hero3D";
 import TiltCard from "./components/TiltCard";
+import { TradeOptionsCard, TradeProposalCard, displayName } from "./components/TradeCards";
 import type { ProposedWeekPlan } from "./utils/weekPlanner";
 import appEmblemIcon from "./assets/images/app_emblem_icon_1796807078603.jpg";
 import shiftTradingBanner from "./assets/images/shift_trading_banner_1796807063496.jpg";
@@ -86,6 +87,48 @@ function isAmFollowingMidText(firstShiftText: string, secondShiftText: string): 
   const c1 = getShiftClassFromTimeText(firstShiftText);
   const c2 = getShiftClassFromTimeText(secondShiftText);
   return c1 === 'MID' && c2 === 'AM';
+}
+
+/** Waits for an off-screen card to mount, load its fonts and images, then renders it to PNG. */
+async function renderCardPng(ref: React.RefObject<HTMLDivElement | null>): Promise<Blob> {
+  const node = await new Promise<HTMLElement>((resolve, reject) => {
+    const started = performance.now();
+    const tick = () => {
+      if (ref.current) return resolve(ref.current);
+      if (performance.now() - started > 4000) return reject(new Error("Trade card did not render"));
+      setTimeout(tick, 16);
+    };
+    tick();
+  });
+  try {
+    await (document as any).fonts?.ready;
+  } catch {
+    /* ignore */
+  }
+  await Promise.all(
+    Array.from(node.querySelectorAll("img")).map((img) =>
+      img.complete ? Promise.resolve() : img.decode().catch(() => undefined),
+    ),
+  );
+  const blob = await toBlob(node, { pixelRatio: 3 });
+  if (!blob) throw new Error("Could not render trade card image");
+  return blob;
+}
+
+/** Writes a (possibly still rendering) PNG to the clipboard. */
+async function writeImageToClipboard(png: Promise<Blob>): Promise<void> {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+    throw new Error("Image clipboard not supported");
+  }
+  window.focus();
+  try {
+    // Safari & modern Chromium accept a promise, keeping the user gesture alive.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+  } catch (err) {
+    // Older Chromium only accepts a ready Blob.
+    const blob = await png;
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  }
 }
 
 function fallbackCopyText(text: string): boolean {
@@ -1813,56 +1856,41 @@ export default function App() {
     // Set for visual copy
     setActiveTradeForCopy(trade);
 
-    setTimeout(async () => {
-      if (copyCardRef.current) {
-        try {
-          const blob = await toBlob(copyCardRef.current, {
-            backgroundColor: "#ffffff",
-            pixelRatio: 2,
-          });
-          if (blob) {
-            // Try writing actual image to clipboard
-            const partnerFirstName = trade.partnerName.includes(",")
-              ? trade.partnerName.split(",")[1].trim()
-              : trade.partnerName;
-            const cleanMyShift = trade.myShiftInfo.replace(/\s*\(.*?\)/, "");
-            const cleanTheirShift = trade.theirShiftInfo.replace(
-              /\s*\(.*?\)/,
-              "",
-            );
-            const copyText =
-              `Hey ${partnerFirstName}, would you be interested in a shift trade?\n\n` +
-              `I can pick up your shift on ${trade.returnDate ? trade.returnDate : trade.date} (${cleanTheirShift})${isOvertimeShift(trade.theirShift) ? " [OT]" : ""}${trade.pickedUpHoliday ? " [Holiday Pay]" : ""}\n` +
-              `if you can pick up mine on ${trade.date} (${cleanMyShift})${isOvertimeShift(trade.myShift) ? " [OT]" : ""}${trade.droppedHoliday ? " [Holiday Pay]" : ""}.\n\n` +
-              `Let me know if this works for you!`;
+    const partnerFirstName = displayName(trade.partnerName).split(/\s+/)[0] || trade.partnerName;
+    const cleanMyShift = trade.myShiftInfo.replace(/\s*\(.*?\)/, "");
+    const cleanTheirShift = trade.theirShiftInfo.replace(/\s*\(.*?\)/, "");
+    const copyText =
+      `Hey ${partnerFirstName}, would you be interested in a shift trade?\n\n` +
+      `I can pick up your shift on ${trade.returnDate ? trade.returnDate : trade.date} (${cleanTheirShift})${isOvertimeShift(trade.theirShift) ? " [OT]" : ""}${trade.pickedUpHoliday ? " [Holiday Pay]" : ""}\n` +
+      `if you can pick up mine on ${trade.date} (${cleanMyShift})${isOvertimeShift(trade.myShift) ? " [OT]" : ""}${trade.droppedHoliday ? " [Holiday Pay]" : ""}.\n\n` +
+      `Let me know if this works for you!`;
 
-            try {
-              window.focus();
-              await navigator.clipboard.write([
-                new ClipboardItem({ "image/png": blob }),
-              ]);
-            } catch (err) {
-              // Fallback for Safari/unsupported or focus issues
-              try {
-                window.focus();
-                await navigator.clipboard.writeText(copyText);
-              } catch (textErr) {
-                const ok = fallbackCopyText(copyText);
-                if (!ok) {
-                  prompt(
-                    "Failed to auto-copy to clipboard due to browser restrictions. You can copy the trade pitch below manually:",
-                    copyText,
-                  );
-                }
-              }
-            }
+    // Hand the clipboard a pending image right away, while we still have the
+    // user's click: Safari/iOS reject clipboard writes that start later.
+    const pngPromise = renderCardPng(copyCardRef);
+    (async () => {
+      try {
+        await writeImageToClipboard(pngPromise);
+      } catch (err) {
+        console.error("Failed to copy trade image", err);
+        // Fallback for Safari/unsupported or focus issues
+        try {
+          window.focus();
+          await navigator.clipboard.writeText(copyText);
+        } catch (textErr) {
+          const ok = fallbackCopyText(copyText);
+          if (!ok) {
+            prompt(
+              "Failed to auto-copy to clipboard due to browser restrictions. You can copy the trade pitch below manually:",
+              copyText,
+            );
           }
-        } catch (e) {
-          console.error("Failed to copy image", e);
         }
+      } finally {
+        pngPromise.catch(() => undefined);
+        setActiveTradeForCopy(null);
       }
-      setActiveTradeForCopy(null);
-    }, 150);
+    })();
 
     setProcessedTradeIds((prev) => {
       const next = new Set(prev);
@@ -2270,73 +2298,50 @@ export default function App() {
   ) => {
     e.stopPropagation();
     setActivePartnerForCopy({ name: partnerName, trades: partnerTrades });
-    setTimeout(async () => {
-      if (copyOptionsCardRef.current) {
+    const partnerFirstName = displayName(partnerName).split(/\s+/)[0] || partnerName;
+    let copyText = `Hey ${partnerFirstName}, would you be interested in a shift trade? I found a few options that might work for both of us:\n\n`;
+    partnerTrades.forEach((trade, idx) => {
+      const cleanMyShift = trade.myShiftInfo.replace(/\s*\(.*?\)/, "");
+      const cleanTheirShift = trade.theirShiftInfo.replace(/\s*\(.*?\)/, "");
+      const theirDate = trade.returnDate ? trade.returnDate : trade.date;
+      copyText += `Option ${idx + 1}:\n`;
+      copyText += `- I take your ${theirDate} (${cleanTheirShift})${isOvertimeShift(trade.theirShift) ? " [OT]" : ""}${trade.pickedUpHoliday ? " [Holiday Pay]" : ""}\n`;
+      copyText += `- You take my ${trade.date} (${cleanMyShift})${isOvertimeShift(trade.myShift) ? " [OT]" : ""}${trade.droppedHoliday ? " [Holiday Pay]" : ""}\n\n`;
+    });
+    copyText += `Let me know if any of these days work for you!`;
+
+    const pngPromise = renderCardPng(copyOptionsCardRef);
+    (async () => {
+      try {
+        await writeImageToClipboard(pngPromise);
+        alert("Options copied as image!");
+      } catch (err) {
+        console.error("Failed to write image to clipboard.", err);
+        // Try to fall back to text automatically
         try {
-          // For better screenshot quality of dynamic heights, force synchronous rendering wait implicitly
-          const blob = await toBlob(copyOptionsCardRef.current, {
-            backgroundColor: "#ffffff",
-            pixelRatio: 2,
-          });
-          if (blob) {
-            const partnerFirstName = partnerName.includes(",")
-              ? partnerName.split(",")[1].trim()
-              : partnerName;
-            let copyText = `Hey ${partnerFirstName}, would you be interested in a shift trade? I found a few options that might work for both of us:\n\n`;
-
-            partnerTrades.forEach((trade, idx) => {
-              const cleanMyShift = trade.myShiftInfo.replace(/\s*\(.*?\)/, "");
-              const cleanTheirShift = trade.theirShiftInfo.replace(
-                /\s*\(.*?\)/,
-                "",
-              );
-              const theirDate = trade.returnDate
-                ? trade.returnDate
-                : trade.date;
-
-              copyText += `Option ${idx + 1}:\n`;
-              copyText += `- I take your ${theirDate} (${cleanTheirShift})${isOvertimeShift(trade.theirShift) ? " [OT]" : ""}${trade.pickedUpHoliday ? " [Holiday Pay]" : ""}\n`;
-              copyText += `- You take my ${trade.date} (${cleanMyShift})${isOvertimeShift(trade.myShift) ? " [OT]" : ""}${trade.droppedHoliday ? " [Holiday Pay]" : ""}\n\n`;
-            });
-
-            copyText += `Let me know if any of these days work for you!`;
-
-            try {
-              window.focus();
-              await navigator.clipboard.write([
-                new ClipboardItem({ "image/png": blob }),
-              ]);
-              alert("Options copied as image!");
-            } catch (err) {
-              console.error("Failed to write image to clipboard.", err);
-              // Try to fall back to text automatically
-              try {
-                window.focus();
-                await navigator.clipboard.writeText(copyText);
-                alert(
-                  "Failed to copy image, but trade options text copy was successful instead!",
-                );
-              } catch (textErr) {
-                const ok = fallbackCopyText(copyText);
-                if (ok) {
-                  alert(
-                    "Failed to copy image, but trade options text copy was successful instead!",
-                  );
-                } else {
-                  prompt(
-                    "Failed to copy image or text automatically. You can copy the options manually below:",
-                    copyText,
-                  );
-                }
-              }
-            }
+          window.focus();
+          await navigator.clipboard.writeText(copyText);
+          alert(
+            "Failed to copy image, but trade options text copy was successful instead!",
+          );
+        } catch (textErr) {
+          const ok = fallbackCopyText(copyText);
+          if (ok) {
+            alert(
+              "Failed to copy image, but trade options text copy was successful instead!",
+            );
+          } else {
+            prompt(
+              "Failed to copy image or text automatically. You can copy the options manually below:",
+              copyText,
+            );
           }
-        } catch (e) {
-          console.error("Failed to copy image", e);
         }
+      } finally {
+        pngPromise.catch(() => undefined);
+        setActivePartnerForCopy(null);
       }
-      setActivePartnerForCopy(null);
-    }, 150);
+    })();
   };
 
   const handleCopyAllOptions = async (
@@ -2559,518 +2564,23 @@ export default function App() {
         }}
       >
         {activePartnerForCopy && (
-          <div
+          <TradeOptionsCard
             ref={copyOptionsCardRef}
-            className="bg-white p-8 w-[640px] font-sans border border-slate-200 rounded-2xl shadow-sm"
-          >
-            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-5 mb-6">
-              <div className="flex items-center gap-3.5">
-                <img
-                  src={appEmblemIcon}
-                  alt="Shift Trading Optimizer"
-                  className="w-11 h-11 rounded-xl border border-slate-200 shadow-xs object-cover shrink-0"
-                />
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-xl font-black text-slate-800 tracking-tight">
-                    Shift Trade Options
-                  </h2>
-                  <p className="text-sm font-semibold text-slate-500 flex items-center gap-2">
-                    <span className="text-slate-800 font-bold">
-                      {activeUserName.split(",")[1]?.trim() || activeUserName}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-300" />
-                    <span className="text-slate-800 font-bold">
-                      {activePartnerForCopy.name.split(",")[1]?.trim() ||
-                        activePartnerForCopy.name}
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-4">
-              {(() => {
-                const myDrops = Array.from<string>(
-                  new Set(activePartnerForCopy.trades.map((t) => t.date)),
-                );
-                return myDrops.map((dropDate, optionIdx) => {
-                  const optionsForDrop = activePartnerForCopy.trades.filter(
-                    (t) => t.date === dropDate,
-                  );
-                  return (
-                    <div
-                      key={dropDate}
-                      className="flex flex-col break-inside-avoid shadow-sm border border-slate-100 rounded-3xl p-1 bg-white"
-                    >
-                      <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 mt-3 text-center">
-                        TRADE OPTION #{optionIdx + 1}
-                      </span>
-                      <div className="flex flex-col gap-4 border border-slate-200/50 p-4 rounded-[20px] bg-slate-50/50">
-                        <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 relative overflow-hidden shadow-sm">
-                          <div className="absolute top-0 right-0 bottom-0 w-[4px] bg-swa-red"></div>
-                          <div className="text-[12px] font-extrabold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-                            <ArrowRight className="w-4 h-4 text-swa-red" /> I am
-                            giving away
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <div className="flex flex-col">
-                              <span className="text-[24px] font-black text-slate-800 mb-1">
-                                {dropDate.split(" ")[0]}
-                              </span>
-                              <span className="text-[14px] font-black text-slate-400 uppercase tracking-wider">
-                                {activeUserName}
-                              </span>
-                            </div>
-                            <div className="flex flex-col items-end gap-2 pr-6">
-                              <ShiftPill
-                                info={optionsForDrop[0].myShiftInfo}
-                                getShiftColor={getShiftColor}
-                                size="lg"
-                                followsMid={isAmFollowingMid(me, dropDate, dates)}
-                                role={optionsForDrop[0].myShift?.role}
-                                isOvertime={isOvertimeShift(optionsForDrop[0].myShift)}
-                              />
-                              {optionsForDrop[0].droppedHoliday && (
-                                <span className="inline-flex items-center gap-1 text-[12px] font-bold text-swa-red bg-red-50 rounded px-2 py-0.5 border border-red-200 uppercase tracking-wider">
-                                  <BadgeDollarSign className="w-3.5 h-3.5 text-swa-red" />{" "}
-                                  Holiday Pay
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="mt-4 pt-4 border-t border-slate-200 flex flex-col gap-2">
-                            <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                              {activePartnerForCopy.name.split(",")[1]?.trim() || activePartnerForCopy.name}
-                              's Connection Context (If they take my shift):
-                            </span>
-                            <div className="flex flex-col gap-1.5 text-[11px] font-mono whitespace-nowrap bg-slate-100/70 border border-slate-200 p-3 rounded-lg shadow-sm">
-                              <div className="flex gap-2 items-center">
-                                <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold text-slate-500">Prev</span> 
-                                <span className={optionsForDrop[0].partnerPrevDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                                  {optionsForDrop[0].partnerPrevDayInfo}
-                                </span>
-                              </div>
-
-                              {isAmFollowingMidText(optionsForDrop?.[0]?.partnerPrevDayInfo, optionsForDrop?.[0]?.myShiftInfo) && (
-                                <div className="flex items-center gap-1 my-0.5">
-                                  <div className="h-px bg-red-400 w-2" />
-                                  <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                                    🚨 MID→AM Short sleep
-                                  </span>
-                                  <div className="h-px bg-red-400 flex-grow" />
-                                </div>
-                              )}
-
-                              {optionsForDrop[0].partnerPrevRestHours !== undefined && isShortback(optionsForDrop[0].partnerPrevDayInfo, optionsForDrop[0].myShiftInfo, optionsForDrop[0].partnerPrevRestHours) && (
-                                <div className="flex items-center gap-1 my-0.5" id="screenshot-partner-prev-sb">
-                                  <div className="h-px bg-red-400 w-2" />
-                                  <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                                    🚨 Short Back ({optionsForDrop[0].partnerPrevRestHours}h rest)
-                                  </span>
-                                  <div className="h-px bg-red-400 flex-grow" />
-                                </div>
-                              )}
-
-                              <div className="flex gap-2 items-center">
-                                <span className="text-swa-blue w-12 text-right uppercase tracking-[0.05em] text-[8px] font-sans font-bold">Pickup</span> 
-                                <div className="flex gap-1.5 items-center">
-                                  <span className="text-swa-blue-dark font-extrabold font-sans text-[12px] bg-swa-blue-light/50 px-2 rounded-md py-0.5">{optionsForDrop[0].myShiftInfo}</span>
-                                  {optionsForDrop[0].partnerDropDayInfo !== 'OFF' && <span className="text-slate-400 line-through text-[10px]">({optionsForDrop[0].partnerDropDayInfo})</span>}
-                                </div>
-                              </div>
-
-                              {isAmFollowingMidText(optionsForDrop?.[0]?.myShiftInfo, optionsForDrop?.[0]?.partnerNextDayInfo) && (
-                                <div className="flex items-center gap-1 my-0.5">
-                                  <div className="h-px bg-red-400 w-2" />
-                                  <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                                    🚨 MID→AM Short sleep
-                                  </span>
-                                  <div className="h-px bg-red-400 flex-grow" />
-                                </div>
-                              )}
-
-                              {optionsForDrop[0].partnerNextRestHours !== undefined && isShortback(optionsForDrop[0].myShiftInfo, optionsForDrop[0].partnerNextDayInfo, optionsForDrop[0].partnerNextRestHours) && (
-                                <div className="flex items-center gap-1 my-0.5" id="screenshot-partner-next-sb">
-                                  <div className="h-px bg-red-400 w-2" />
-                                  <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                                    🚨 Short Back ({optionsForDrop[0].partnerNextRestHours}h rest)
-                                  </span>
-                                  <div className="h-px bg-red-400 flex-grow" />
-                                </div>
-                              )}
-
-                              <div className="flex gap-2 items-center">
-                                <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold text-slate-500">Next</span> 
-                                <span className={optionsForDrop[0].partnerNextDayInfo.includes('Short') ? "text-swa-red bg-red-50 text-[11px] px-1.5 rounded font-bold" : optionsForDrop[0].partnerNextDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                                  {optionsForDrop[0].partnerNextDayInfo}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex justify-center -my-3.5 relative z-10 w-full px-4">
-                          <div className="bg-white border text-slate-400 border-slate-200 rounded-full p-2 shadow-sm">
-                            <ArrowRightLeft className="w-5 h-5 opacity-50" />
-                          </div>
-                        </div>
-
-                        <div className="bg-yellow-50/50 rounded-xl p-5 border border-green-100 relative overflow-hidden shadow-sm">
-                          <div className="absolute top-0 right-0 bottom-0 w-[4px] bg-swa-yellow"></div>
-                          <div className="text-[12px] font-extrabold text-green-700 uppercase tracking-widest mb-4 flex items-center gap-2 border-b border-green-100/60 pb-3">
-                            <ArrowLeft className="w-4 h-4 text-yellow-600" /> I
-                            can pick up from you{" "}
-                            <span className="font-semibold text-green-700 bg-green-100/80 border border-green-200 px-1.5 py-0.5 rounded ml-2">
-                              ({optionsForDrop.length} Option
-                              {optionsForDrop.length > 1 ? "s" : ""})
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-3 mt-4">
-                            {optionsForDrop.map((t, idx) => (
-                              <div
-                                key={idx}
-                                className="bg-white border border-green-200/60 rounded-xl p-4 flex flex-col items-start gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.02)] w-full"
-                              >
-                                <div className="flex justify-between items-center w-full">
-                                  <span className="text-[18px] font-black text-yellow-900 leading-none">
-                                    {(t.returnDate || t.date).split(" ")[0]}
-                                  </span>
-                                  {t.pickedUpHoliday && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-100 rounded px-1.5 py-0.5 border border-green-200 uppercase tracking-wider">
-                                      <BadgeDollarSign className="w-3 h-3 text-swa-yellow" /> Holiday
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="w-full flex items-center justify-between">
-                                  <ShiftPill
-                                    info={t.theirShiftInfo}
-                                    getShiftColor={getShiftColor}
-                                    size="lg"
-                                    role={t.theirShift?.role}
-                                    isOvertime={isOvertimeShift(t.theirShift)}
-                                  />
-                                </div>
-
-                                <div className="flex flex-col gap-1 text-[9px] font-mono whitespace-nowrap bg-slate-50 border border-slate-200/60 p-2 rounded-lg w-full">
-                                  <div className="flex gap-2 items-center">
-                                    <span className="text-slate-400 w-10 text-right uppercase tracking-[0.05em] text-[7px] font-sans font-extrabold pb-0.5">Prev</span> 
-                                    <span className={t.myPrevDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>{t.myPrevDayInfo}</span>
-                                  </div>
-
-                                  {isAmFollowingMidText(t.myPrevDayInfo, t.theirShiftInfo) && (
-                                    <div className="flex items-center gap-1 my-0.5">
-                                      <div className="h-px bg-red-400 w-1" />
-                                      <span className="text-[7.5px] font-black text-white bg-swa-red border border-red-600 px-1 py-0.25 rounded font-sans uppercase tracking-[0.05em] shrink-0 animate-pulse">
-                                        🚨 MID→AM Short sleep
-                                      </span>
-                                      <div className="h-px bg-red-400 flex-grow" />
-                                    </div>
-                                  )}
-
-                                  {t.myPrevRestHours !== undefined && isShortback(t.myPrevDayInfo, t.theirShiftInfo, t.myPrevRestHours) && (
-                                    <div className="flex items-center gap-1 my-0.5" id={`screen-opt-my-prev-sb-${idx}`}>
-                                      <div className="h-px bg-red-400 w-1" />
-                                      <span className="text-[7.5px] font-black text-white bg-swa-red border border-red-600 px-1 py-0.25 rounded font-sans uppercase tracking-[0.05em] shrink-0">
-                                        🚨 Short Back ({t.myPrevRestHours}h)
-                                      </span>
-                                      <div className="h-px bg-red-400 flex-grow" />
-                                    </div>
-                                  )}
-
-                                  <div className="flex gap-2 items-center">
-                                    <span className="text-swa-blue w-10 text-right uppercase tracking-[0.05em] text-[7px] font-sans font-bold">Pickup</span> 
-                                    <div className="flex gap-1 items-center">
-                                      <span className="text-swa-blue-dark font-extrabold font-sans text-[10.5px] bg-swa-blue-light/50 px-1 rounded">{t.theirShiftInfo}</span>
-                                      {t.myDropDayInfo !== 'OFF' && <span className="text-slate-400 line-through text-[8px]">({t.myDropDayInfo})</span>}
-                                    </div>
-                                  </div>
-
-                                  {isAmFollowingMidText(t.theirShiftInfo, t.myNextDayInfo || 'OFF') && (
-                                    <div className="flex items-center gap-1 my-0.5">
-                                      <div className="h-px bg-red-400 w-1" />
-                                      <span className="text-[7.5px] font-black text-white bg-swa-red border border-red-600 px-1 py-0.25 rounded font-sans uppercase tracking-[0.05em] shrink-0 animate-pulse">
-                                        🚨 MID→AM Short sleep
-                                      </span>
-                                      <div className="h-px bg-red-400 flex-grow" />
-                                    </div>
-                                  )}
-
-                                  {t.myNextRestHours !== undefined && isShortback(t.theirShiftInfo, t.myNextDayInfo || 'OFF', t.myNextRestHours) && (
-                                    <div className="flex items-center gap-1 my-0.5" id={`screen-opt-my-next-sb-${idx}`}>
-                                      <div className="h-px bg-red-400 w-1" />
-                                      <span className="text-[7.5px] font-black text-white bg-swa-red border border-red-600 px-1 py-0.25 rounded font-sans uppercase tracking-[0.05em] shrink-0">
-                                        🚨 Short Back ({t.myNextRestHours}h)
-                                      </span>
-                                      <div className="h-px bg-red-400 flex-grow" />
-                                    </div>
-                                  )}
-
-                                  <div className="flex gap-2 items-center">
-                                    <span className="text-slate-400 w-10 text-right uppercase tracking-[0.05em] text-[7px] font-sans font-extrabold">Next</span> 
-                                    <span className={t.myNextDayInfo && t.myNextDayInfo.includes('Short') ? "text-swa-red bg-red-50 text-[9px] px-1 rounded font-bold" : t.myNextDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                                      {t.myNextDayInfo || 'OFF'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
-            </div>
-          </div>
+            partnerName={activePartnerForCopy.name}
+            trades={activePartnerForCopy.trades}
+            myName={activeUserName}
+            allDates={dates}
+            emblemSrc={appEmblemIcon}
+          />
         )}
         {activeTradeForCopy && (
-          <div
+          <TradeProposalCard
             ref={copyCardRef}
-            className="bg-white p-8 w-[600px] font-sans border border-slate-200 rounded-2xl shadow-sm"
-          >
-            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-5 mb-6">
-              <div className="flex items-center gap-3.5">
-                <img
-                  src={appEmblemIcon}
-                  alt="Shift Trading Optimizer"
-                  className="w-11 h-11 rounded-xl border border-slate-200 shadow-xs object-cover shrink-0"
-                />
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-xl font-black text-slate-800 tracking-tight">
-                    Shift Trade Proposal
-                  </h2>
-                  <p className="text-sm font-semibold text-slate-500">
-                    from {activeUserName.split(",")[1]?.trim() || activeUserName}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col items-end gap-1.5">
-                <span className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-widest text-swa-blue-dark bg-swa-blue-light border border-swa-blue-light rounded-lg">
-                  {activeTradeForCopy.type.toUpperCase()}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-4">
-              <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 relative overflow-hidden">
-                <div className="absolute top-0 right-0 bottom-0 w-[4px] bg-swa-red"></div>
-                <div className="text-[12px] font-extrabold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-                  <ArrowRight className="w-4 h-4 text-swa-red" /> I am giving
-                  away
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="text-[24px] font-black text-slate-800 mb-1">
-                      {activeTradeForCopy.date.split(" ")[0]}
-                    </span>
-                    <span className="text-[14px] font-black text-slate-400 uppercase tracking-wider">
-                      {activeUserName}
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-end gap-2 pr-6">
-                    <ShiftPill
-                      info={activeTradeForCopy.myShiftInfo}
-                      getShiftColor={getShiftColor}
-                      size="xl"
-                      followsMid={isAmFollowingMid(me, activeTradeForCopy.date, dates)}
-                      role={activeTradeForCopy.myShift?.role}
-                      isOvertime={isOvertimeShift(activeTradeForCopy.myShift)}
-                    />
-                    {activeTradeForCopy.droppedHoliday && (
-                      <span className="inline-flex items-center gap-1 text-[12px] font-bold text-swa-red bg-red-50 rounded px-2 py-0.5 border border-red-200 uppercase tracking-wider">
-                        <BadgeDollarSign className="w-3.5 h-3.5 text-swa-red" />{" "}
-                        Holiday Pay
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-4 pt-4 border-t border-slate-200/80 flex flex-col gap-2">
-                  <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                    {activeTradeForCopy.partnerName.split(",")[1]?.trim() || activeTradeForCopy.partnerName}
-                    's Connection Context (If they take my shift):
-                  </span>
-                  <div className="flex flex-col gap-1.5 text-[11px] font-mono whitespace-nowrap bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
-                    <div className="flex gap-2 items-center">
-                      <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold pb-0.5">Prev</span> 
-                      <span className={activeTradeForCopy.partnerPrevDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                        {activeTradeForCopy.partnerPrevDayInfo}
-                      </span>
-                    </div>
-
-                    {isAmFollowingMidText(activeTradeForCopy.partnerPrevDayInfo, activeTradeForCopy.myShiftInfo) && (
-                      <div className="flex items-center gap-1 my-0.5">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                          🚨 MID→AM Short sleep
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    {activeTradeForCopy.partnerPrevRestHours !== undefined && isShortback(activeTradeForCopy.partnerPrevDayInfo, activeTradeForCopy.myShiftInfo, activeTradeForCopy.partnerPrevRestHours) && (
-                      <div className="flex items-center gap-1 my-0.5" id="proposal-partner-prev-sb">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                          🚨 Short Back ({activeTradeForCopy.partnerPrevRestHours}h rest)
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    <div className="flex gap-2 items-center">
-                      <span className="text-swa-blue w-12 text-right uppercase tracking-[0.05em] text-[8px] font-sans font-bold">Pickup</span> 
-                      <div className="flex gap-1.5 items-center">
-                        <span className="text-swa-blue-dark font-extrabold font-sans text-[12px] bg-swa-blue-light/50 px-2 rounded-md py-0.5">{activeTradeForCopy.myShiftInfo}</span>
-                        {activeTradeForCopy.partnerDropDayInfo !== 'OFF' && <span className="text-slate-400 line-through text-[10px]">({activeTradeForCopy.partnerDropDayInfo})</span>}
-                      </div>
-                    </div>
-
-                    {isAmFollowingMidText(activeTradeForCopy.myShiftInfo, activeTradeForCopy.partnerNextDayInfo) && (
-                      <div className="flex items-center gap-1 my-0.5">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                          🚨 MID→AM Short sleep
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    {activeTradeForCopy.partnerNextRestHours !== undefined && isShortback(activeTradeForCopy.myShiftInfo, activeTradeForCopy.partnerNextDayInfo, activeTradeForCopy.partnerNextRestHours) && (
-                      <div className="flex items-center gap-1 my-0.5" id="proposal-partner-next-sb">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                          🚨 Short Back ({activeTradeForCopy.partnerNextRestHours}h rest)
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    <div className="flex gap-2 items-center">
-                      <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold">Next</span> 
-                      <span className={activeTradeForCopy.partnerNextDayInfo.includes('Short') ? "text-swa-red bg-red-50 text-[11px] px-1.5 rounded font-bold" : activeTradeForCopy.partnerNextDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                        {activeTradeForCopy.partnerNextDayInfo}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-center -my-3.5 relative z-10 w-full px-4">
-                <div className="bg-white border text-slate-400 border-slate-200 rounded-full p-2.5 shadow-sm">
-                  <ArrowRightLeft className="w-5 h-5 opacity-50" />
-                </div>
-              </div>
-
-              <div className="bg-yellow-50/50 rounded-xl p-6 border border-green-100 relative overflow-hidden shadow-sm">
-                <div className="absolute top-0 right-0 bottom-0 w-[4px] bg-swa-yellow"></div>
-                <div className="text-[12px] font-extrabold text-green-700 uppercase tracking-widest mb-4 flex items-center gap-2">
-                  <ArrowLeft className="w-4 h-4 text-yellow-600" /> I can pick
-                  up from you
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="text-[24px] font-black text-yellow-900 mb-1">
-                      {
-                        (
-                          activeTradeForCopy.returnDate ||
-                          activeTradeForCopy.date
-                        ).split(" ")[0]
-                      }
-                    </span>
-                    <span className="text-[14px] font-black text-green-700/60 uppercase tracking-wider">
-                      {activeTradeForCopy.partnerName}
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-end gap-2 pr-6">
-                    <ShiftPill
-                      info={activeTradeForCopy.theirShiftInfo}
-                      getShiftColor={getShiftColor}
-                      size="xl"
-                      role={activeTradeForCopy.theirShift?.role}
-                      isOvertime={isOvertimeShift(activeTradeForCopy.theirShift)}
-                    />
-                    {activeTradeForCopy.pickedUpHoliday && (
-                      <span className="inline-flex items-center gap-1 text-[12px] font-bold text-green-700 bg-green-100 rounded px-2 py-0.5 border border-green-200 uppercase tracking-wider">
-                        <BadgeDollarSign className="w-3.5 h-3.5 text-swa-yellow" />{" "}
-                        Holiday Pay
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-3 mt-4 pt-3 border-t border-slate-200/50">
-                  <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                    My Connection Context (If I take your shift):
-                  </span>
-                  <div className="flex flex-col gap-1.5 text-[11px] font-mono whitespace-nowrap bg-white border border-slate-200 p-3 rounded-lg shadow-sm">
-                    <div className="flex gap-2 items-center">
-                      <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold">Prev</span> 
-                      <span className={activeTradeForCopy.myPrevDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                        {activeTradeForCopy.myPrevDayInfo}
-                      </span>
-                    </div>
-
-                    {isAmFollowingMidText(activeTradeForCopy.myPrevDayInfo, activeTradeForCopy.theirShiftInfo) && (
-                      <div className="flex items-center gap-1 my-0.5">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                          🚨 MID→AM Short sleep
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    {activeTradeForCopy.myPrevRestHours !== undefined && isShortback(activeTradeForCopy.myPrevDayInfo, activeTradeForCopy.theirShiftInfo, activeTradeForCopy.myPrevRestHours) && (
-                      <div className="flex items-center gap-1 my-0.5" id="proposal-my-prev-sb">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                          🚨 Short Back ({activeTradeForCopy.myPrevRestHours}h rest)
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    <div className="flex gap-2 items-center">
-                      <span className="text-swa-blue w-12 text-right uppercase tracking-[0.05em] text-[8px] font-sans font-bold">Pickup</span> 
-                      <div className="flex gap-1.5 items-center">
-                        <span className="text-swa-blue-dark font-extrabold font-sans text-[12px] bg-swa-blue-light/50 px-2 rounded-md py-0.5">{activeTradeForCopy.theirShiftInfo}</span>
-                        {activeTradeForCopy.myDropDayInfo !== 'OFF' && <span className="text-slate-400 line-through text-[10px]">({activeTradeForCopy.myDropDayInfo})</span>}
-                      </div>
-                    </div>
-
-                    {isAmFollowingMidText(activeTradeForCopy.theirShiftInfo, activeTradeForCopy.myNextDayInfo || 'OFF') && (
-                      <div className="flex items-center gap-1 my-0.5">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1 animate-pulse">
-                          🚨 MID→AM Short sleep
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    {activeTradeForCopy.myNextRestHours !== undefined && isShortback(activeTradeForCopy.theirShiftInfo, activeTradeForCopy.myNextDayInfo || 'OFF', activeTradeForCopy.myNextRestHours) && (
-                      <div className="flex items-center gap-1 my-0.5" id="proposal-my-next-sb">
-                        <div className="h-px bg-red-400 w-2" />
-                        <span className="text-[9px] font-extrabold text-white bg-swa-red border border-red-600 px-2 py-0.5 rounded shadow-sm font-sans uppercase tracking-[0.05em] flex items-center gap-1">
-                          🚨 Short Back ({activeTradeForCopy.myNextRestHours}h rest)
-                        </span>
-                        <div className="h-px bg-red-400 flex-grow" />
-                      </div>
-                    )}
-
-                    <div className="flex gap-2 items-center">
-                      <span className="text-slate-400 w-12 text-right uppercase tracking-[0.05em] text-[9px] font-sans font-extrabold">Next</span> 
-                      <span className={activeTradeForCopy.myNextDayInfo && activeTradeForCopy.myNextDayInfo.includes('Short') ? "text-swa-red bg-red-50 text-[11px] px-1.5 rounded font-bold" : activeTradeForCopy.myNextDayInfo === 'OFF' ? "text-slate-400" : "text-slate-700 font-bold"}>
-                        {activeTradeForCopy.myNextDayInfo || 'OFF'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+            trade={activeTradeForCopy}
+            myName={activeUserName}
+            allDates={dates}
+            emblemSrc={appEmblemIcon}
+          />
         )}
       </div>
 
