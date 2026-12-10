@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and saved shift-trading preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Authenticated user email address.",
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 512
+        },
+        "activeUserName": {
+          "type": "string",
+          "description": "Selected crew member name on the schedule.",
+          "maxLength": 120
+        },
+        "preferences": {
+          "type": "object",
+          "description": "Saved trade rules, coworker protections, return filters, and calendar display preferences."
+        },
+        "disclaimerAcknowledged": {
+          "type": "boolean",
+          "description": "Whether the user has acknowledged the use-at-your-own-risk and fresh-schedule upload disclaimer."
+        },
+        "disclaimerVersion": {
+          "type": "string",
+          "description": "Version identifier of the acknowledged disclaimer (e.g., v1).",
+          "maxLength": 32
+        },
+        "disclaimerAcknowledgedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user acknowledged the disclaimer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "activeUserName",
+        "preferences",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedSession": {
+      "title": "SavedSession",
+      "description": "A user's saved shift-trading workspace metadata, selections, shift moves, and overtime marks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Human-readable name for the saved schedule workspace.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activeUserName": {
+          "type": "string",
+          "description": "Crew member name active in this saved session.",
+          "maxLength": 120
+        },
+        "employeeCount": {
+          "type": "integer",
+          "description": "Number of employees in the saved roster."
+        },
+        "dateCount": {
+          "type": "integer",
+          "description": "Number of calendar dates in the saved roster."
+        },
+        "pageCount": {
+          "type": "integer",
+          "description": "Number of gridPage documents in the gridPages subcollection."
+        },
+        "desiredDaysOffMap": {
+          "type": "object",
+          "description": "Map of employee name to list of desired day-off date strings."
+        },
+        "desiredWorkDaysMap": {
+          "type": "object",
+          "description": "Map of employee name to list of desired return work date strings."
+        },
+        "protectedDaysMap": {
+          "type": "object",
+          "description": "Map of employee name to list of protected date strings."
+        },
+        "doubleShiftGiveAwayMap": {
+          "type": "object",
+          "description": "Map of employee name to double-shift giveaway choices per date."
+        },
+        "overtimeOverrides": {
+          "type": "object",
+          "description": "Map of shift overtime keys to boolean OT designations."
+        },
+        "shiftOverrides": {
+          "type": "object",
+          "description": "Map of employee name to moved/updated shifts per date."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the saved session was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the saved session was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "activeUserName",
+        "employeeCount",
+        "dateCount",
+        "pageCount",
+        "desiredDaysOffMap",
+        "desiredWorkDaysMap",
+        "protectedDaysMap",
+        "doubleShiftGiveAwayMap",
+        "overtimeOverrides",
+        "shiftOverrides",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GridPage": {
+      "title": "GridPage",
+      "description": "A bounded chunk of imported roster grid rows belonging to a SavedSession.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Parent saved session document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gridIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the imported roster grid."
+        },
+        "pageIndex": {
+          "type": "integer",
+          "description": "Zero-based chunk index within the roster grid."
+        },
+        "rows": {
+          "type": "array",
+          "description": "Bounded list (max 50) of row objects, each containing a cells string list."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the grid page was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the grid page was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "sessionId",
+        "gridIndex",
+        "pageIndex",
+        "rows",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile and saved trade preferences, accessible strictly by the authenticated owner."
+    },
+    "/users/{userId}/savedSessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/SavedSession"
+      },
+      "description": "Saved shift-trading workspaces owned by the user."
+    },
+    "/users/{userId}/savedSessions/{sessionId}/gridPages/{pageId}": {
+      "schema": {
+        "$ref": "#/entities/GridPage"
+      },
+      "description": "Chunked roster grid pages linked to a saved workspace."
+    }
+  }
+}

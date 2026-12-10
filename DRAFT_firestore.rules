@@ -1,0 +1,445 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net — default deny everything not explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidPreferences(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll([
+          'allowDoubles',
+          'allowShortbacks',
+          'allowSplitDaysOff',
+          'protectTwoDaysOff',
+          'protectSingleDaysOff',
+          'protectTradedDaysOff',
+          'coworkerAllowSplitDaysOff',
+          'coworkerProtectTwoDaysOff',
+          'coworkerProtectSingleDaysOff',
+          'coworkerAllowShortbacks',
+          'outcomeFilter',
+          'filterAM',
+          'filterPM',
+          'filterMID',
+          'isHolidayMode',
+          'calendarColoring',
+          'viewGrouping',
+          'onShiftOnly'
+        ]) &&
+        prefs.keys().hasOnly([
+          'allowDoubles',
+          'allowShortbacks',
+          'allowSplitDaysOff',
+          'protectTwoDaysOff',
+          'protectSingleDaysOff',
+          'protectTradedDaysOff',
+          'coworkerAllowSplitDaysOff',
+          'coworkerProtectTwoDaysOff',
+          'coworkerProtectSingleDaysOff',
+          'coworkerAllowShortbacks',
+          'outcomeFilter',
+          'filterAM',
+          'filterPM',
+          'filterMID',
+          'isHolidayMode',
+          'calendarColoring',
+          'viewGrouping',
+          'onShiftOnly'
+        ]) &&
+        prefs.allowDoubles is bool &&
+        prefs.allowShortbacks is bool &&
+        prefs.allowSplitDaysOff is bool &&
+        prefs.protectTwoDaysOff is bool &&
+        prefs.protectSingleDaysOff is bool &&
+        prefs.protectTradedDaysOff is bool &&
+        prefs.coworkerAllowSplitDaysOff is bool &&
+        prefs.coworkerProtectTwoDaysOff is bool &&
+        prefs.coworkerProtectSingleDaysOff is bool &&
+        prefs.coworkerAllowShortbacks is bool &&
+        prefs.outcomeFilter is string &&
+        prefs.outcomeFilter.size() <= 20 &&
+        prefs.outcomeFilter in ['All', 'Direct Swap', 'Cross-Day Swap'] &&
+        prefs.filterAM is bool &&
+        prefs.filterPM is bool &&
+        prefs.filterMID is bool &&
+        prefs.isHolidayMode is bool &&
+        prefs.calendarColoring is string &&
+        prefs.calendarColoring.size() <= 20 &&
+        prefs.calendarColoring in ['default', 'shiftType'] &&
+        prefs.viewGrouping is string &&
+        prefs.viewGrouping.size() <= 20 &&
+        prefs.viewGrouping in ['employee', 'date'] &&
+        prefs.onShiftOnly is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data is map &&
+        data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'activeUserName',
+          'preferences',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'activeUserName',
+          'preferences',
+          'disclaimerAcknowledged',
+          'disclaimerVersion',
+          'disclaimerAcknowledgedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        data.email is string &&
+        data.email.size() <= 256 &&
+        (request.auth.token.email == null || data.email == request.auth.token.email) &&
+        data.displayName is string &&
+        data.displayName.size() <= 120 &&
+        data.photoURL is string &&
+        data.photoURL.size() <= 512 &&
+        data.activeUserName is string &&
+        data.activeUserName.size() <= 120 &&
+        isValidPreferences(data.preferences) &&
+        (!('disclaimerAcknowledged' in data) || data.disclaimerAcknowledged is bool) &&
+        (!('disclaimerVersion' in data) || (data.disclaimerVersion is string && data.disclaimerVersion.size() <= 32)) &&
+        (!('disclaimerAcknowledgedAt' in data) || data.disclaimerAcknowledgedAt == null || data.disclaimerAcknowledgedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedSession(data, userId) {
+      return data is map &&
+        data.keys().hasAll([
+          'ownerId',
+          'label',
+          'activeUserName',
+          'employeeCount',
+          'dateCount',
+          'pageCount',
+          'desiredDaysOffMap',
+          'desiredWorkDaysMap',
+          'protectedDaysMap',
+          'doubleShiftGiveAwayMap',
+          'overtimeOverrides',
+          'shiftOverrides',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'label',
+          'activeUserName',
+          'employeeCount',
+          'dateCount',
+          'pageCount',
+          'desiredDaysOffMap',
+          'desiredWorkDaysMap',
+          'protectedDaysMap',
+          'doubleShiftGiveAwayMap',
+          'overtimeOverrides',
+          'shiftOverrides',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.label is string &&
+        data.label.size() >= 1 &&
+        data.label.size() <= 100 &&
+        data.activeUserName is string &&
+        data.activeUserName.size() <= 120 &&
+        data.employeeCount is int &&
+        data.employeeCount >= 0 &&
+        data.employeeCount <= 5000 &&
+        data.dateCount is int &&
+        data.dateCount >= 0 &&
+        data.dateCount <= 400 &&
+        data.pageCount is int &&
+        data.pageCount >= 0 &&
+        data.pageCount <= 200 &&
+        data.desiredDaysOffMap is map &&
+        data.desiredDaysOffMap.size() <= 500 &&
+        data.desiredWorkDaysMap is map &&
+        data.desiredWorkDaysMap.size() <= 500 &&
+        data.protectedDaysMap is map &&
+        data.protectedDaysMap.size() <= 500 &&
+        data.doubleShiftGiveAwayMap is map &&
+        data.doubleShiftGiveAwayMap.size() <= 500 &&
+        data.overtimeOverrides is map &&
+        data.overtimeOverrides.size() <= 2000 &&
+        data.shiftOverrides is map &&
+        data.shiftOverrides.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGridPage(data, userId, sessionId) {
+      return data is map &&
+        data.keys().hasAll([
+          'ownerId',
+          'sessionId',
+          'gridIndex',
+          'pageIndex',
+          'rows',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'sessionId',
+          'gridIndex',
+          'pageIndex',
+          'rows',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidId(data.sessionId) &&
+        data.sessionId == sessionId &&
+        data.gridIndex is int &&
+        data.gridIndex >= 0 &&
+        data.gridIndex <= 50 &&
+        data.pageIndex is int &&
+        data.pageIndex >= 0 &&
+        data.pageIndex <= 200 &&
+        data.rows is list &&
+        data.rows.size() <= 50 &&
+        (
+          data.rows.size() == 0 ||
+          (
+            data.rows[0] is map &&
+            data.rows[0].keys().hasOnly(['cells']) &&
+            data.rows[0].cells is list &&
+            data.rows[0].cells.size() <= 400 &&
+            (data.rows[0].cells.size() == 0 || (data.rows[0].cells[0] is string && data.rows[0].cells[0].size() <= 1000))
+          )
+        ) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Private User Profile & Saved Preferences (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isVerified() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        (
+          !('disclaimerAcknowledged' in incoming()) ||
+          (
+            incoming().disclaimerAcknowledged == false &&
+            (!('disclaimerAcknowledgedAt' in incoming()) || incoming().disclaimerAcknowledgedAt == null)
+          ) ||
+          (
+            incoming().disclaimerAcknowledged == true &&
+            'disclaimerVersion' in incoming() &&
+            incoming().disclaimerVersion.size() >= 1 &&
+            'disclaimerAcknowledgedAt' in incoming() &&
+            incoming().disclaimerAcknowledgedAt == request.time
+          )
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update Preferences & Active Name
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeUserName', 'preferences', 'updatedAt']) ||
+          // Action: Sync Google Profile Metadata & Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'activeUserName', 'preferences', 'updatedAt']) ||
+          // Action: Acknowledge Disclaimer
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['disclaimerAcknowledged', 'disclaimerVersion', 'disclaimerAcknowledgedAt', 'updatedAt']) &&
+            incoming().disclaimerAcknowledged == true &&
+            'disclaimerVersion' in incoming() &&
+            incoming().disclaimerVersion.size() >= 1 &&
+            'disclaimerAcknowledgedAt' in incoming() &&
+            incoming().disclaimerAcknowledgedAt == request.time
+          )
+        );
+
+      allow delete: if isSignedIn() && isVerified() && isValidId(userId) && isOwner(userId);
+
+      // Saved Shift-Trading Sessions (Master Gate -> parent /users/{userId})
+      match /savedSessions/{sessionId} {
+        allow get: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isOwner(userId) &&
+          (resource == null || existing().ownerId == request.auth.uid) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isSignedIn() &&
+          isVerified() &&
+          isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isOwner(userId) &&
+          isValidSavedSession(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isOwner(userId) &&
+          isValidSavedSession(incoming(), userId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          (
+            // Action: Save Full Workspace State
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'label',
+              'activeUserName',
+              'employeeCount',
+              'dateCount',
+              'pageCount',
+              'desiredDaysOffMap',
+              'desiredWorkDaysMap',
+              'protectedDaysMap',
+              'doubleShiftGiveAwayMap',
+              'overtimeOverrides',
+              'shiftOverrides',
+              'updatedAt'
+            ]) ||
+            // Action: Rename Saved Session
+            incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt'])
+          );
+
+        allow delete: if isSignedIn() &&
+          isVerified() &&
+          isValidId(userId) &&
+          isValidId(sessionId) &&
+          isOwner(userId) &&
+          existing().ownerId == request.auth.uid &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        // Chunked Roster Grid Pages (Master Gate -> parent SavedSession)
+        match /gridPages/{pageId} {
+          allow get: if isSignedIn() &&
+            isVerified() &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(pageId) &&
+            isOwner(userId) &&
+            (resource == null || existing().ownerId == request.auth.uid) &&
+            get(/databases/$(database)/documents/users/$(userId)/savedSessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow list: if isSignedIn() &&
+            isVerified() &&
+            isOwner(userId) &&
+            resource.data.ownerId == request.auth.uid &&
+            get(/databases/$(database)/documents/users/$(userId)/savedSessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow create: if isSignedIn() &&
+            isVerified() &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(pageId) &&
+            isOwner(userId) &&
+            isValidGridPage(incoming(), userId, sessionId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            getAfter(/databases/$(database)/documents/users/$(userId)/savedSessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow update: if isSignedIn() &&
+            isVerified() &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(pageId) &&
+            isOwner(userId) &&
+            isValidGridPage(incoming(), userId, sessionId) &&
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().sessionId == existing().sessionId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            get(/databases/$(database)/documents/users/$(userId)/savedSessions/$(sessionId)).data.ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['gridIndex', 'pageIndex', 'rows', 'updatedAt']);
+
+          allow delete: if isSignedIn() &&
+            isVerified() &&
+            isValidId(userId) &&
+            isValidId(sessionId) &&
+            isValidId(pageId) &&
+            isOwner(userId) &&
+            existing().ownerId == request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(userId)/savedSessions/$(sessionId));
+        }
+      }
+    }
+  }
+}
