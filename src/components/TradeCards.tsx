@@ -58,6 +58,14 @@ function formatDay(dateStr: string, allDates: string[]): { weekday: string; date
   };
 }
 
+/** Short label for the day before/after a date, e.g. "Wed 16". */
+function neighborLabel(dateStr: string, allDates: string[], offset: number): string | null {
+  const parsed = resolveDateInRoster(dateStr, allDates);
+  if (!parsed) return null;
+  const d = new Date(parsed.year, parsed.month - 1, parsed.date + offset);
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()}`;
+}
+
 /** "05:00 - 13:30 (AM)" -> { time: "05:00 – 13:30", cls: "AM", hours: 8.5 } */
 function parseShiftInfo(info: string | undefined): { time: string; cls: ShiftClassName; hours: number | null } {
   const text = info || "OFF";
@@ -272,7 +280,7 @@ function collectWarnings(
   return w;
 }
 
-function DayCell({ label, info, strong = false }: { label: string; info?: string; strong?: boolean }) {
+function DayCell({ label, sub, info, strong = false }: { label: string; sub?: string | null; info?: string; strong?: boolean }) {
   const p = parseShiftInfo(info);
   const off = p.cls === "OFF";
   return (
@@ -285,6 +293,7 @@ function DayCell({ label, info, strong = false }: { label: string; info?: string
       <div className={"text-[9px] font-extrabold uppercase tracking-[0.12em] " + (strong ? "text-[#304CB2]" : "text-slate-400")}>
         {label}
       </div>
+      {sub && <div className="text-[10px] font-semibold text-slate-400 leading-none mt-0.5">{sub}</div>}
       <div
         className={
           "mt-1 text-[12px] font-bold leading-tight whitespace-nowrap " +
@@ -292,6 +301,30 @@ function DayCell({ label, info, strong = false }: { label: string; info?: string
         }
       >
         {off ? "Off" : p.time}
+      </div>
+    </div>
+  );
+}
+
+/** Rest between two days: hours, red when it is a short back. */
+function RestLink({ hours, short }: { hours?: number; short: boolean }) {
+  return (
+    <div className="flex flex-col items-center justify-center shrink-0 w-[46px]">
+      <div className={"h-px w-full " + (short ? "bg-red-400" : "bg-slate-300")} />
+      <div
+        className={
+          "-mt-2 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none whitespace-nowrap border " +
+          (hours === undefined
+            ? "bg-white text-slate-400 border-slate-200"
+            : short
+              ? "bg-[#F91124] text-white border-[#C8101F]"
+              : "bg-white text-emerald-700 border-emerald-200")
+        }
+      >
+        {hours === undefined ? "—" : `${hours}h`}
+      </div>
+      <div className={"mt-1 text-[8px] font-bold uppercase tracking-wider " + (short ? "text-[#C8101F]" : "text-slate-400")}>
+        {hours === undefined ? "off" : short ? "short" : "rest"}
       </div>
     </div>
   );
@@ -306,8 +339,12 @@ function FitCheck({
   nextInfo,
   prevRest,
   nextRest,
+  tradeDate,
+  allDates,
 }: {
   title: string;
+  tradeDate: string;
+  allDates: string[];
   prevInfo?: string;
   pickupInfo: string;
   replacedInfo?: string;
@@ -327,10 +364,12 @@ function FitCheck({
           </span>
         ) : null}
       </div>
-      <div className="mt-2.5 flex items-stretch gap-1.5">
-        <DayCell label="Day before" info={prevInfo} />
-        <DayCell label="Trade day" info={pickupInfo} strong />
-        <DayCell label="Day after" info={nextInfo} />
+      <div className="mt-2.5 flex items-stretch">
+        <DayCell label="Day before" sub={neighborLabel(tradeDate, allDates, -1)} info={prevInfo} />
+        <RestLink hours={prevRest} short={prevRest !== undefined && isShortback(prevInfo || "OFF", pickupInfo, prevRest)} />
+        <DayCell label="Trade day" sub={neighborLabel(tradeDate, allDates, 0)} info={pickupInfo} strong />
+        <RestLink hours={nextRest} short={nextRest !== undefined && isShortback(pickupInfo, nextInfo || "OFF", nextRest)} />
+        <DayCell label="Day after" sub={neighborLabel(tradeDate, allDates, 1)} info={nextInfo} />
       </div>
       {replaced && (
         <div className="mt-2 text-[11px] font-semibold text-slate-500">
@@ -345,6 +384,56 @@ function FitCheck({
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {w.text}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Compact "my day before / day after" line for an option row. */
+function MiniFit({
+  prevLabel,
+  nextLabel,
+  prevInfo,
+  pickupInfo,
+  nextInfo,
+  prevRest,
+  nextRest,
+}: {
+  prevLabel: string | null;
+  nextLabel: string | null;
+  prevInfo?: string;
+  pickupInfo: string;
+  nextInfo?: string;
+  prevRest?: number;
+  nextRest?: number;
+}) {
+  const side = (label: string, dayLabel: string | null, info: string | undefined, rest: number | undefined, short: boolean) => {
+    const p = parseShiftInfo(info);
+    return (
+      <div className="flex items-center gap-2 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+        <span className="w-[150px] shrink-0 text-[9px] font-extrabold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+          {label}
+          {dayLabel ? ` · ${dayLabel}` : ""}
+        </span>
+        <span className={"text-[12px] font-bold whitespace-nowrap " + (p.cls === "OFF" ? "text-slate-400" : "text-slate-700")}>
+          {p.cls === "OFF" ? "Off" : p.time}
+        </span>
+        {rest !== undefined && (
+          <span
+            className={
+              "ml-auto text-[10px] font-extrabold rounded-full px-1.5 py-0.5 leading-none whitespace-nowrap " +
+              (short ? "bg-[#F91124] text-white" : "bg-emerald-50 text-emerald-700 border border-emerald-200")
+            }
+          >
+            {rest}h rest{short ? " · short" : ""}
+          </span>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      {side("My day before", prevLabel, prevInfo, prevRest, prevRest !== undefined && isShortback(prevInfo || "OFF", pickupInfo, prevRest))}
+      {side("My day after", nextLabel, nextInfo, nextRest, nextRest !== undefined && isShortback(pickupInfo, nextInfo || "OFF", nextRest))}
     </div>
   );
 }
@@ -453,6 +542,8 @@ export const TradeProposalCard = forwardRef<
           <div className="mt-5 grid grid-cols-1 gap-3">
             <FitCheck
               title={`${firstName(partner)}'s schedule with this trade`}
+              tradeDate={trade.date}
+              allDates={allDates}
               prevInfo={trade.partnerPrevDayInfo}
               pickupInfo={trade.myShiftInfo}
               replacedInfo={trade.partnerDropDayInfo}
@@ -462,6 +553,8 @@ export const TradeProposalCard = forwardRef<
             />
             <FitCheck
               title="My schedule with this trade"
+              tradeDate={theirDate}
+              allDates={allDates}
               prevInfo={trade.myPrevDayInfo}
               pickupInfo={trade.theirShiftInfo}
               replacedInfo={trade.myDropDayInfo}
@@ -575,6 +668,15 @@ export const TradeOptionsCard = forwardRef<
                             <div className="mt-1.5">
                               <ShiftChips shift={t.theirShift} info={t.theirShiftInfo} holiday={t.pickedUpHoliday} />
                             </div>
+                            <MiniFit
+                              prevLabel={neighborLabel(theirDate, allDates, -1)}
+                              nextLabel={neighborLabel(theirDate, allDates, 1)}
+                              prevInfo={t.myPrevDayInfo}
+                              pickupInfo={t.theirShiftInfo}
+                              nextInfo={t.myNextDayInfo || "OFF"}
+                              prevRest={t.myPrevRestHours}
+                              nextRest={t.myNextRestHours}
+                            />
                             {myWarnings.length > 0 && (
                               <div className="mt-1.5 text-[11px] font-bold text-[#C8101F] flex items-center gap-1">
                                 <AlertTriangle className="w-3 h-3" /> For me: {myWarnings.map((w) => w.text).join(" · ")}
