@@ -54,14 +54,14 @@ export default function DisclaimerModal({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-[60] flex items-center justify-center p-4"
+      className="modal-overlay fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-[60] flex items-center justify-center p-4"
       onClick={canClose ? onClose : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby="disclaimer-modal-title"
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
+        className="modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -10,3 +10,282 @@
   --color-swa-yellow: #FFBF27;
   --color-swa-silver: #A8B2C4;
 }
+
+/* ==========================================================================
+   Depth design system
+   Layered surfaces, 3D buttons, tilt cards, lifted calendar cells and 3D
+   modal entrances. Everything here is additive: components opt in through
+   the class names below. Motion is disabled for prefers-reduced-motion.
+   ========================================================================== */
+
+:root {
+  --depth-ink: 25 45 116; /* swa-blue-dark as RGB */
+  --shadow-1: 0 1px 2px rgb(var(--depth-ink) / 0.06), 0 1px 1px rgb(var(--depth-ink) / 0.04);
+  --shadow-2: 0 1px 2px rgb(var(--depth-ink) / 0.06), 0 4px 10px -2px rgb(var(--depth-ink) / 0.08),
+    0 12px 28px -12px rgb(var(--depth-ink) / 0.18);
+  --shadow-3: 0 2px 4px rgb(var(--depth-ink) / 0.06), 0 12px 24px -6px rgb(var(--depth-ink) / 0.14),
+    0 32px 64px -24px rgb(var(--depth-ink) / 0.32);
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #f4f6fb;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* App background: soft brand-colored light with a faint grid */
+.app-shell {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgb(48 76 178 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgb(255 191 39 / 0.12), transparent 60%),
+    radial-gradient(800px 600px at 50% 110%, rgb(249 17 36 / 0.05), transparent 60%),
+    #f4f6fb;
+  background-attachment: fixed;
+}
+
+/* ---- Header ------------------------------------------------------------- */
+.glass-header {
+  background: linear-gradient(120deg, #192d74 0%, #304cb2 55%, #3b5bd6 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.12) inset, 0 10px 30px -12px rgb(25 45 116 / 0.55);
+}
+.glass-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 4px;
+  background: linear-gradient(90deg, #f91124, #ff6a3d 45%, #ffbf27);
+}
+@supports (backdrop-filter: blur(8px)) {
+  .glass-header {
+    background: linear-gradient(120deg, rgb(25 45 116 / 0.94) 0%, rgb(48 76 178 / 0.92) 55%, rgb(59 91 214 / 0.9) 100%);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+}
+
+/* ---- Surfaces ----------------------------------------------------------- */
+.surface-3d {
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+  border: 1px solid rgb(226 232 240 / 0.9);
+  box-shadow: 0 1px 0 #ffffff inset, var(--shadow-2);
+}
+.surface-soft {
+  background: linear-gradient(180deg, rgb(248 250 252 / 0.95), rgb(241 245 249 / 0.9));
+  border: 1px solid rgb(226 232 240 / 0.9);
+  box-shadow: 0 1px 0 #ffffff inset, var(--shadow-1);
+}
+
+/* Labeled group of controls inside a panel */
+.control-group {
+  border-radius: 0.875rem;
+  padding: 0.75rem 0.875rem;
+  background: rgb(255 255 255 / 0.7);
+  border: 1px solid rgb(226 232 240 / 0.9);
+  box-shadow: 0 1px 0 #ffffff inset, var(--shadow-1);
+}
+
+/* ---- Buttons ------------------------------------------------------------ */
+.btn-3d {
+  position: relative;
+  transform: translateY(0);
+  transition: transform 140ms var(--ease-spring), box-shadow 140ms ease, background-color 150ms ease, filter 150ms ease;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 3px 0 rgb(0 0 0 / 0.18), 0 6px 14px -6px rgb(0 0 0 / 0.35);
+}
+.btn-3d:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 4px 0 rgb(0 0 0 / 0.18), 0 10px 20px -8px rgb(0 0 0 / 0.4);
+}
+.btn-3d:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 1px 0 rgb(0 0 0 / 0.18), 0 2px 6px -2px rgb(0 0 0 / 0.3);
+}
+
+/* Every other button gets a subtle press, so the whole UI feels tactile */
+button:not(:disabled):active,
+a[role="button"]:active {
+  transform: translateY(1px);
+}
+
+/* Consistent, visible keyboard focus */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #ffbf27;
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* ---- Tilt cards --------------------------------------------------------- */
+.tilt-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --glare-x: 50%;
+  --glare-y: 0%;
+  position: relative;
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transform-style: preserve-3d;
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms ease;
+  will-change: transform;
+}
+.tilt-card:hover {
+  box-shadow: var(--shadow-3);
+}
+.tilt-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(420px circle at var(--glare-x) var(--glare-y), rgb(255 255 255 / 0.55), transparent 45%);
+}
+.tilt-card:hover::after {
+  opacity: 1;
+}
+.tilt-card .pop-z {
+  transform: translateZ(24px);
+}
+
+/* ---- Landing hero ------------------------------------------------------- */
+.hero-stage {
+  position: relative;
+  border-radius: 1.5rem;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 70% at 50% 40%, rgb(255 255 255 / 0.95), rgb(233 236 247 / 0.6) 70%),
+    linear-gradient(180deg, #eef2ff, #e0e7ff);
+  border: 1px solid rgb(199 210 254 / 0.8);
+  box-shadow: 0 1px 0 #fff inset, var(--shadow-3);
+}
+/* Perspective floor grid under the 3D scene */
+.hero-stage::before {
+  content: "";
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -30%;
+  height: 70%;
+  background-image:
+    linear-gradient(rgb(48 76 178 / 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(48 76 178 / 0.14) 1px, transparent 1px);
+  background-size: 40px 40px;
+  transform: perspective(420px) rotateX(62deg);
+  transform-origin: top center;
+  mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 60%, transparent);
+  pointer-events: none;
+}
+.hero-title {
+  background: linear-gradient(100deg, #192d74 0%, #304cb2 50%, #f91124 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.float-slow {
+  animation: float-y 6s ease-in-out infinite;
+}
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+/* ---- Calendar ----------------------------------------------------------- */
+.cal-grid {
+  perspective: 1200px;
+}
+.cal-cell {
+  transform: translateZ(0);
+  transition: transform 180ms var(--ease-spring), box-shadow 180ms ease, background-color 150ms ease;
+}
+.cal-cell:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-2);
+  z-index: 2;
+}
+.cal-cell-selected {
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 10px 24px -10px rgb(48 76 178 / 0.55), var(--shadow-2);
+  z-index: 3;
+}
+
+/* ---- Modals ------------------------------------------------------------- */
+.modal-overlay {
+  animation: overlay-in 180ms ease-out both;
+  perspective: 1400px;
+}
+.modal-panel {
+  position: relative;
+  box-shadow: 0 1px 0 #fff inset, 0 40px 80px -24px rgb(15 23 42 / 0.55), 0 12px 24px -12px rgb(15 23 42 / 0.3);
+  animation: panel-in 320ms var(--ease-spring) both;
+  transform-origin: 50% 0%;
+}
+.modal-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 5;
+  background: linear-gradient(90deg, #304cb2, #f91124 55%, #ffbf27);
+  pointer-events: none;
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: perspective(1400px) rotateX(14deg) translateY(28px) scale(0.96); }
+  to { opacity: 1; transform: perspective(1400px) rotateX(0deg) translateY(0) scale(1); }
+}
+
+/* ---- Entrance for main panels ------------------------------------------ */
+.rise-in {
+  animation: rise-in 420ms var(--ease-spring) both;
+}
+.rise-in-2 { animation-delay: 60ms; }
+.rise-in-3 { animation-delay: 120ms; }
+.rise-in-4 { animation-delay: 180ms; }
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Scrollbars --------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.7) transparent;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.6);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgb(100 116 139 / 0.8); }
+
+/* ---- Reduced motion ----------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .tilt-card,
+  .cal-cell,
+  .cal-cell:hover,
+  .cal-cell-selected,
+  .btn-3d,
+  .btn-3d:hover,
+  .btn-3d:active {
+    transform: none !important;
+  }
+  .modal-overlay,
+  .modal-panel,
+  .rise-in,
+  .float-slow {
+    animation: none !important;
+  }
+}

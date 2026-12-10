@@ -51,6 +51,8 @@ import DirectionsModal from "./components/DirectionsModal";
 import AccountModal from "./components/AccountModal";
 import DisclaimerModal, { DISCLAIMER_VERSION } from "./components/DisclaimerModal";
 import WeekPlannerModal from "./components/WeekPlannerModal";
+import Hero3D from "./components/Hero3D";
+import TiltCard from "./components/TiltCard";
 import type { ProposedWeekPlan } from "./utils/weekPlanner";
 import appEmblemIcon from "./assets/images/app_emblem_icon_1796807078603.jpg";
 import shiftTradingBanner from "./assets/images/shift_trading_banner_1796807063496.jpg";
@@ -2545,7 +2547,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
+    <div className="app-shell min-h-screen text-slate-900 font-sans flex flex-col">
       {/* Hidden Copy Element */}
       <div
         style={{
@@ -3073,7 +3075,7 @@ export default function App() {
       </div>
 
       {/* Header / Nav */}
-      <header className="bg-swa-blue border-b-4 border-swa-red text-white px-6 min-h-[64px] py-2 flex items-center justify-between gap-4 sticky top-0 z-10 shrink-0">
+      <header className="glass-header relative md:sticky text-white px-3 sm:px-6 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 top-0 z-30 shrink-0">
         <div className="flex items-center gap-3 shrink-0">
           <div className="w-10 h-10 rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-white/40 overflow-hidden shrink-0">
             <img
@@ -3095,10 +3097,10 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm">
           {employees.length > 0 && (
-            <div className="flex items-center gap-2 pr-4 border-r border-slate-600">
-              <div className="w-8 h-8 rounded-full bg-swa-blue text-white flex items-center justify-center font-bold text-xs uppercase tracking-wider">
+            <div className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white/10 border border-white/20">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-b from-swa-yellow to-amber-500 text-swa-blue-dark flex items-center justify-center font-black text-[11px] uppercase tracking-wider shadow-sm">
                 {activeUserName.slice(0, 2)}
               </div>
               <select
@@ -3164,7 +3166,7 @@ export default function App() {
           <a
             href="/api/download-html"
             download
-            className="flex items-center gap-2 bg-swa-yellow hover:bg-[#E5A817] text-black px-4 py-2 rounded-lg font-bold shadow-sm text-[13px] transition-colors"
+            className="btn-3d flex items-center gap-2 bg-gradient-to-b from-[#FFD25C] to-swa-yellow text-black px-4 py-2 rounded-lg font-bold text-[13px]"
             title="Download Standalone HTML"
           >
             <Download className="w-4 h-4" />
@@ -3178,7 +3180,7 @@ export default function App() {
             title="Open Step-by-Step Directions"
           >
             <BookOpen className="w-4 h-4 text-swa-yellow" />
-            <span>Directions</span>
+            <span className="hidden sm:inline">Directions</span>
           </button>
 
           {authReady &&
@@ -3192,7 +3194,7 @@ export default function App() {
                       setCloudSuccess(null);
                       setShowAccountModal(true);
                     }}
-                    className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg font-semibold text-[13px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="btn-3d flex items-center gap-2 bg-gradient-to-b from-emerald-500 to-emerald-600 text-white px-3.5 py-2 rounded-lg font-semibold text-[13px] whitespace-nowrap shrink-0 cursor-pointer"
                     title="Save current schedule to your account"
                   >
                     <CloudUpload className="w-4 h-4" />
@@ -3234,7 +3236,7 @@ export default function App() {
                 type="button"
                 disabled={isSigningIn}
                 onClick={handleGoogleSignIn}
-                className="flex items-center gap-2 bg-white hover:bg-slate-100 disabled:opacity-60 text-swa-blue-dark px-3.5 py-2 rounded-lg font-bold text-[13px] transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 disabled:opacity-60 text-white border border-white/30 px-3.5 py-2 rounded-lg font-semibold text-[13px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title="Sign in with Google to save your preferences and schedules"
               >
                 {isSigningIn ? (
@@ -3242,121 +3244,167 @@ export default function App() {
                 ) : (
                   <LogIn className="w-4 h-4" />
                 )}
-                <span>Sign In</span>
+                <span className="hidden sm:inline">Sign In</span>
               </button>
             ))}
 
           <button
             onClick={handleOpenImport}
-            className="flex items-center gap-2 bg-swa-blue hover:bg-swa-blue-dark px-4 py-2 rounded-lg text-white font-semibold text-[13px] transition-colors whitespace-nowrap shrink-0"
+            aria-label="Import Data"
+            title="Import Data"
+            className="btn-3d flex items-center gap-2 bg-white text-swa-blue-dark px-4 py-2 rounded-lg font-bold text-[13px] whitespace-nowrap shrink-0"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Import Data</span>
+            <span className="hidden sm:inline">Import Data</span>
           </button>
         </div>
       </header>
 
-      <main className="w-full flex-grow overflow-hidden flex flex-col p-6 gap-6 mx-auto max-w-[1200px]">
+      <main className="w-full flex-grow flex flex-col p-4 sm:p-6 gap-5 sm:gap-6 mx-auto max-w-[1240px]">
         {employees.length === 0 ? (
-          <div className="flex-grow flex flex-col items-center justify-center border border-slate-200 rounded-2xl bg-white shadow-xs p-6 sm:p-10 text-center h-full">
-            <div className="w-full max-w-2xl rounded-xl overflow-hidden border border-slate-200 shadow-sm mb-6 bg-slate-50">
-              <img
-                src={shiftTradingBanner}
-                alt="Shift Trading Optimizer — Crew Scheduling Trade & Shift Optimizer"
-                className="w-full h-auto block object-cover"
-              />
-            </div>
-            <p className="text-slate-600 mb-6 max-w-lg text-sm leading-relaxed">
-              Import today&apos;s <strong className="text-slate-800">RosterApps Clean Calendar</strong> Excel export to parse shifts, analyze eligibility, and find safe trade opportunities.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={handleOpenImport}
-                className="px-6 py-3 bg-swa-blue hover:bg-swa-blue-dark text-white font-bold text-[13px] rounded-lg shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-5 h-5" />
-                Import Schedule
-              </button>
-              {authReady && !authUser && (
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleGoogleSignIn}
-                  className="px-5 py-3 bg-white hover:bg-slate-100 text-swa-blue-dark border border-swa-blue/30 font-semibold text-[13px] rounded-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60"
-                >
-                  {isSigningIn ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <LogIn className="w-4 h-4" />
+          <div className="flex-grow flex flex-col items-center gap-8 h-full pb-4">
+            {/* Hero: copy + live 3D scene */}
+            <section className="w-full grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-6 lg:gap-10 items-center">
+              <div className="order-2 lg:order-1 text-center lg:text-left rise-in">
+                <span className="inline-flex items-center gap-2 rounded-full bg-white/80 border border-swa-blue/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-swa-blue shadow-xs">
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
+                  Crew scheduling trade optimizer
+                </span>
+                <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight leading-[1.08] text-slate-900">
+                  Find safe shift trades{" "}
+                  <span className="hero-title">in seconds.</span>
+                </h2>
+                <p className="mt-4 text-slate-600 text-[15px] leading-relaxed max-w-xl mx-auto lg:mx-0">
+                  Import today&apos;s <strong className="text-slate-800">RosterApps Clean Calendar</strong> Excel export to parse shifts, analyze eligibility, and find safe trade opportunities.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-3">
+                  <button
+                    onClick={handleOpenImport}
+                    className="btn-3d px-6 py-3 bg-gradient-to-b from-[#3b5bd6] to-swa-blue text-white font-bold text-sm rounded-xl flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-5 h-5" />
+                    Import Schedule
+                  </button>
+                  {authReady && !authUser && (
+                    <button
+                      type="button"
+                      disabled={isSigningIn}
+                      onClick={handleGoogleSignIn}
+                      className="px-5 py-3 bg-white hover:bg-slate-50 text-swa-blue-dark border border-swa-blue/25 font-semibold text-sm rounded-xl shadow-sm transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      {isSigningIn ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <LogIn className="w-4 h-4" />
+                      )}
+                      Sign In to Save Data
+                    </button>
                   )}
-                  Sign In to Save Data
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => openDirections("quickstart")}
-                className="px-5 py-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-[13px] rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4 text-swa-blue" />
-                Full Directions
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => openDirections("quickstart")}
+                    className="px-5 py-3 bg-white/70 hover:bg-white text-slate-700 border border-slate-300 font-semibold text-sm rounded-xl shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4 text-swa-blue" />
+                    Full Directions
+                  </button>
+                </div>
+                <ul className="mt-6 flex flex-wrap justify-center lg:justify-start gap-x-5 gap-y-2 text-[12px] font-semibold text-slate-600">
+                  <li className="flex items-center gap-1.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    Rest &amp; shortback checks
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <Shield className="w-4 h-4 text-swa-blue" />
+                    Protected days respected
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <Download className="w-4 h-4 text-amber-600" />
+                    Works offline via Export HTML
+                  </li>
+                </ul>
+              </div>
+
+              <div className="order-1 lg:order-2 hero-stage h-[280px] sm:h-[360px] lg:h-[440px] rise-in rise-in-2">
+                <Hero3D
+                  className="absolute inset-0 cursor-grab"
+                  fallback={
+                    <img
+                      src={shiftTradingBanner}
+                      alt="Shift Trading Optimizer — Crew Scheduling Trade & Shift Optimizer"
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  }
+                />
+                <div className="pointer-events-none absolute left-4 bottom-4 flex items-center gap-2 rounded-full bg-white/75 backdrop-blur-sm border border-white px-3 py-1.5 text-[11px] font-bold text-swa-blue-dark shadow-sm">
+                  <span className="relative flex w-2 h-2">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
+                    <span className="relative inline-flex w-2 h-2 rounded-full bg-emerald-500" />
+                  </span>
+                  Shifts trading places, live
+                </div>
+              </div>
+            </section>
 
             {/* 4-Step Visual Quick Start Strip */}
-            <div className="mt-7 w-full max-w-3xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-md bg-swa-blue text-white text-[11px] font-black flex items-center justify-center shrink-0">
-                    1
-                  </span>
-                  <span className="text-xs font-bold text-slate-900">
-                    Export RosterApps
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Run <strong>Clean Calendar</strong> and choose <strong>Export with Excel</strong>.
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-md bg-swa-blue text-white text-[11px] font-black flex items-center justify-center shrink-0">
-                    2
-                  </span>
-                  <span className="text-xs font-bold text-slate-900">
-                    Upload &amp; Pick Name
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Click <strong>Import Schedule</strong> above, then select your name in the top bar.
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-md bg-swa-blue text-white text-[11px] font-black flex items-center justify-center shrink-0">
-                    3
-                  </span>
-                  <span className="text-xs font-bold text-slate-900">
-                    Click Days Off
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Click any work day on your calendar to see every eligible coworker trade.
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-5 h-5 rounded-md bg-swa-blue text-white text-[11px] font-black flex items-center justify-center shrink-0">
-                    4
-                  </span>
-                  <span className="text-xs font-bold text-slate-900">
-                    Copy &amp; Send
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Hit <strong>Process Trade</strong> to copy a trade card, then <strong>Move Days</strong> when confirmed.
-                </p>
-              </div>
-            </div>
+            <section className="w-full" aria-labelledby="how-it-works-heading">
+              <h3 id="how-it-works-heading" className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500 mb-3 text-center lg:text-left">
+                How it works
+              </h3>
+              <ol className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-left">
+                {[
+                  {
+                    icon: FileSpreadsheet,
+                    tint: "from-[#3b5bd6] to-swa-blue",
+                    title: "Export RosterApps",
+                    body: (
+                      <>Run <strong>Clean Calendar</strong> and choose <strong>Export with Excel</strong>.</>
+                    ),
+                  },
+                  {
+                    icon: Upload,
+                    tint: "from-emerald-500 to-emerald-600",
+                    title: "Upload & Pick Name",
+                    body: (
+                      <>Click <strong>Import Schedule</strong> above, then select your name in the top bar.</>
+                    ),
+                  },
+                  {
+                    icon: CalendarRange,
+                    tint: "from-violet-500 to-violet-600",
+                    title: "Click Days Off",
+                    body: <>Click any work day on your calendar to see every eligible coworker trade.</>,
+                  },
+                  {
+                    icon: Copy,
+                    tint: "from-amber-400 to-amber-500",
+                    title: "Copy & Send",
+                    body: (
+                      <>Hit <strong>Process Trade</strong> to copy a trade card, then <strong>Move Days</strong> when confirmed.</>
+                    ),
+                  },
+                ].map((step, i) => (
+                  <TiltCard
+                    as="li"
+                    key={step.title}
+                    className={`surface-3d rounded-2xl p-4 rise-in rise-in-${Math.min(i + 1, 4)}`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <span
+                        className={`pop-z relative w-10 h-10 rounded-xl bg-gradient-to-b ${step.tint} text-white flex items-center justify-center shrink-0 shadow-md ring-1 ring-white/40`}
+                      >
+                        <step.icon className="w-5 h-5" />
+                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white text-swa-blue-dark text-[10px] font-black flex items-center justify-center shadow ring-1 ring-slate-200">
+                          {i + 1}
+                        </span>
+                      </span>
+                      <span className="text-sm font-bold text-slate-900">{step.title}</span>
+                    </div>
+                    <p className="text-[12px] text-slate-600 leading-relaxed">{step.body}</p>
+                  </TiltCard>
+                ))}
+              </ol>
+            </section>
 
             {cloudError && (
               <p className="mt-4 text-xs text-swa-red font-medium max-w-md">
@@ -3442,7 +3490,7 @@ export default function App() {
           <>
             {/* Quick Start Directions Bar */}
             {showQuickGuide && (
-              <section className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
+              <section className="surface-3d rise-in rounded-2xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs text-slate-600">
                   <span className="font-bold text-swa-blue-dark whitespace-nowrap shrink-0 flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4 text-swa-blue" />
@@ -3488,8 +3536,8 @@ export default function App() {
             )}
 
             {/* Controls Bar */}
-            <section id="trade-proposals-section" className="bg-white border border-slate-200 shadow-sm rounded-xl h-auto flex flex-col md:flex-row items-center px-6 py-4 gap-8 shrink-0 flex-wrap">
-              <div className="flex flex-col gap-1">
+            <section id="trade-proposals-section" className="surface-3d rounded-2xl h-auto grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 p-4 sm:p-5 gap-3 shrink-0 rise-in">
+              <div className="control-group flex flex-col gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 tracking-wider uppercase">
                   Trade Mode
                 </span>
@@ -3503,7 +3551,7 @@ export default function App() {
                   <option value="Cross-Day Swap">Cross-Day Swaps</option>
                 </select>
               </div>
-              <div className="flex flex-col gap-1">
+              <div className="control-group flex flex-col gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 tracking-wider uppercase">
                   Optimization Mode
                 </span>
@@ -3517,7 +3565,7 @@ export default function App() {
                   Allow Doubles
                 </label>
               </div>
-              <div className="flex flex-col gap-1.5 min-w-[240px]">
+              <div className="control-group flex flex-col gap-1.5 md:col-span-2">
                 <span className="text-[11px] font-semibold text-slate-500 tracking-wider uppercase">
                   My Protections
                 </span>
@@ -3599,7 +3647,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1.5 min-w-[240px]">
+              <div className="control-group flex flex-col gap-1.5 md:col-span-2">
                 <span className="text-[11px] font-semibold text-slate-500 tracking-wider uppercase flex items-center gap-1">
                   Coworker Protections
                 </span>
@@ -3665,8 +3713,8 @@ export default function App() {
                   </label>
                 </div>
               </div>
-              <div className="h-8 w-px bg-slate-200 hidden md:block"></div>
-              <div className="flex flex-col gap-1">
+              <div className="hidden"></div>
+              <div className="control-group flex flex-col gap-1.5">
                 <span className="text-[11px] font-semibold text-slate-500 tracking-wider uppercase">
                   Your Return Day Filters
                 </span>
@@ -3697,9 +3745,9 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              <div className="md:ml-auto text-sm text-slate-500 font-medium whitespace-nowrap">
+              <div className="self-center justify-self-stretch md:justify-self-end flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-50 to-white border border-emerald-200 px-4 py-2.5 text-sm text-slate-600 font-medium whitespace-nowrap shadow-sm">
                 Found{" "}
-                <span className="font-bold text-slate-900 border-b-2 border-green-500">
+                <span className="text-xl font-extrabold text-emerald-700 tabular-nums">
                   {displayTrades.length}
                 </span>{" "}
                 eligible trade options
@@ -3710,9 +3758,9 @@ export default function App() {
 
             {/* My Schedule Banner */}
             {me && (
-              <section className="bg-slate-50 border border-slate-200 rounded-xl p-5 shadow-sm flex-shrink-0 flex flex-col gap-4">
+              <section className="surface-3d rise-in rise-in-2 rounded-2xl p-5 flex-shrink-0 flex flex-col gap-4">
                 <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200/80 pb-4">
-                  <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-3 min-w-0 w-full lg:w-auto">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="font-bold text-[14px] text-slate-900">
                         My Weekly Roster Overview
@@ -3737,7 +3785,7 @@ export default function App() {
                         );
                       })()}
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 bg-white px-3 py-1.5 rounded-lg border border-slate-200 w-max max-w-full shadow-sm min-h-8">
+                    <div className="flex flex-wrap items-center gap-3 bg-white px-3 py-1.5 rounded-lg border border-slate-200 w-full sm:w-max max-w-full shadow-sm min-h-8">
                       <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                         Click Action:
                       </span>
@@ -3911,7 +3959,7 @@ export default function App() {
                         ),
                       )}
                     </div>
-                    <div className="grid grid-cols-7 gap-3 pb-2">
+                    <div className="cal-grid grid grid-cols-7 gap-2 sm:gap-3 pb-2">
                       {calendarDays.map((dateObj, idx) => {
                         const key = `${dateObj.getFullYear()}-${dateObj.getMonth() + 1}-${dateObj.getDate()}`;
                         const dateStr = parsedDatesMap.get(key);
@@ -4028,11 +4076,11 @@ export default function App() {
                               }
                             }}
                             className={classNames(
-                              "text-slate-900 border rounded-lg p-2 flex flex-col items-center relative min-h-[105px] transition-all shadow-sm group select-none cursor-pointer",
+                              "cal-cell text-slate-900 border rounded-xl p-2 flex flex-col items-center relative min-h-[105px] shadow-sm group select-none cursor-pointer",
                               cellBgBorderClasses,
                               !isCurrentMonth ? "opacity-30 bg-slate-50" : "",
                               isSelected
-                                ? "ring-2 ring-swa-blue border-swa-blue bg-swa-blue-light/50"
+                                ? "cal-cell-selected ring-2 ring-swa-blue border-swa-blue bg-swa-blue-light/50"
                                 : isWorkSelected
                                   ? "ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/50"
                                   : "",
@@ -4268,8 +4316,8 @@ export default function App() {
 
 
             {/* Trade Finder Matrix */}
-            <section className="bg-white border-x border-t border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col flex-grow">
-              <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <section className="surface-3d rise-in rise-in-3 rounded-2xl overflow-hidden flex flex-col flex-grow">
+              <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-gradient-to-b from-white to-slate-50 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-sm tracking-tight text-slate-900 mb-1">
                     {desiredDaysOff.length > 0
@@ -4326,7 +4374,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
                   <div className="bg-slate-100 p-0.5 rounded-lg border border-slate-200 flex items-center shadow-xs transition-colors select-none">
                     <button
                       type="button"
@@ -5235,8 +5283,8 @@ export default function App() {
 
       {/* Auto-Optimize Results Modal */}
       {showOptimizeResults && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
+        <div className="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
               <div className="flex items-center gap-2">
                 <span className="text-xl">✨</span>
@@ -5407,8 +5455,8 @@ export default function App() {
 
       {/* Import Modal */}
       {showImport && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
               <h3 className="font-bold text-slate-900 text-sm tracking-tight">
                 Import Data
@@ -5615,9 +5663,9 @@ export default function App() {
           const isCurrentlySelected = desiredDaysOff.includes(clickedDate);
           
           return (
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
               <div 
-                className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col border border-slate-100 transform scale-100 transition-all"
+                className="modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col border border-slate-100 transform scale-100 transition-all"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Header */}
@@ -5796,9 +5844,9 @@ export default function App() {
 
       {/* Coworker Crew Details Modal Popup */}
       {selectedCrewModalDate && coworkersOnModalDate && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div 
-            className="bg-white rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col border border-slate-100 transform scale-100 transition-all max-h-[90vh]"
+            className="modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col border border-slate-100 transform scale-100 transition-all max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
