@@ -2415,6 +2415,14 @@ export default function App() {
         let parsedRows: string[][] = [];
 
         if (file.type.startsWith("image/")) {
+          // Reading schedule images uses Gemini on the server, which requires sign-in.
+          const currentUser = auth.currentUser;
+          if (!currentUser) {
+            throw new Error(
+              "Please sign in (top right) to import schedule images. Excel and CSV files work without signing in.",
+            );
+          }
+          const idToken = await currentUser.getIdToken();
           setIsProcessingImage(true);
           const formData = new FormData();
           formData.append("file", file);
@@ -2422,6 +2430,7 @@ export default function App() {
           const result = await new Promise<any>((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             xhr.open("POST", "/api/parse-schedule", true);
+            xhr.setRequestHeader("Authorization", `Bearer ${idToken}`);
 
             xhr.upload.onprogress = (event) => {
               if (event.lengthComputable) {
