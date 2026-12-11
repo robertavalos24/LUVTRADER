@@ -11,7 +11,7 @@ import {
   Cloud,
   RefreshCw,
 } from "lucide-react";
-import appEmblemIcon from "../assets/images/app_emblem_icon_1796807078603.jpg";
+import appEmblemIcon from "../assets/images/app-emblem.webp";
 
 type SectionId = "quickstart" | "calendar" | "protections" | "optimize";
 

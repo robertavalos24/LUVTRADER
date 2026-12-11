@@ -2,6 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  SpinMomentum,
+  parallaxFromPointer,
+  pickTile,
+  pickTileSpecs,
+  rafThrottle,
+  tileCountForWidth,
+  tileTooltip,
+  tiltToParallax,
+  watchContextLoss,
+  whenFontReady,
+  type TileSpec,
+} from "./hero3dControls";
 
 /**
  * Interactive 3D hero scene for the landing screen.
@@ -9,39 +22,25 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
  * A glossy "swap" emblem (two arrows chasing each other around a ring) sits in
  * the middle of an orbit of floating shift tiles. Every few seconds two tiles
  * trade places along an arc — a literal picture of a shift trade. The camera
- * leans toward the pointer for a parallax feel.
+ * leans toward the pointer (or the phone's tilt) for a parallax feel, the
+ * orbit can be dragged and flung, and tiles show a tooltip on hover or tap.
  *
  * Everything is drawn live with three.js (no image assets), so it also works
  * inside the single-file offline HTML export. If WebGL is unavailable, the
- * `fallback` node is rendered instead.
+ * `fallback` node is rendered instead, and the same happens if the WebGL
+ * context is lost and the browser does not give it back.
  */
-
-type TileSpec = { label: string; time: string; color: string; ink: string };
-
-const TILE_SPECS: TileSpec[] = [
-  { label: "AM", time: "05:00", color: "#DCE7FF", ink: "#192D74" },
-  { label: "PM", time: "13:00", color: "#D1FADF", ink: "#065F46" },
-  { label: "MID", time: "22:00", color: "#EDE4FF", ink: "#5B21B6" },
-  { label: "OFF", time: "Day off", color: "#FFF3D1", ink: "#92400E" },
-  { label: "AM", time: "06:00", color: "#DCE7FF", ink: "#192D74" },
-  { label: "PM", time: "14:00", color: "#D1FADF", ink: "#065F46" },
-  { label: "OFF", time: "Day off", color: "#FFF3D1", ink: "#92400E" },
-  { label: "MID", time: "23:00", color: "#EDE4FF", ink: "#5B21B6" },
-];
 
 const BRAND_BLUE = "#304CB2";
 const BRAND_BLUE_DARK = "#192D74";
 const BRAND_RED = "#F91124";
 const BRAND_YELLOW = "#FFBF27";
 
-function makeTileFaceTexture(spec: TileSpec): THREE.CanvasTexture {
-  const w = 256;
-  const h = 160;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+const LABEL_FONT = "800 46px Inter";
+
+function drawTileFace(canvas: HTMLCanvasElement, spec: TileSpec) {
   const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, w, h);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Pill with the shift class
   ctx.fillStyle = spec.ink;
@@ -57,7 +56,13 @@ function makeTileFaceTexture(spec: TileSpec): THREE.CanvasTexture {
   ctx.fillStyle = spec.ink;
   ctx.font = "800 46px Inter, system-ui, sans-serif";
   ctx.fillText(spec.time, 22, 112);
+}
 
+function makeTileFaceTexture(spec: TileSpec): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 160;
+  drawTileFace(canvas, spec);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -146,9 +151,24 @@ interface Hero3DProps {
   fallback?: React.ReactNode;
 }
 
+
+/** Give up on the scene after this many context losses in one page view. */
+const MAX_CONTEXT_LOSSES = 3;
+const TAP_SLOP_PX = 6;
+const TAP_TOOLTIP_MS = 2500;
+
+type OrientationPermission = { requestPermission?: () => Promise<"granted" | "denied"> };
+
 export default function Hero3D({ className = "", fallback = null }: Hero3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  // Bumped to rebuild the whole scene, e.g. after a WebGL context restore.
+  const [generation, setGeneration] = useState(0);
+  const [tileCount, setTileCount] = useState(() =>
+    typeof window === "undefined" ? 8 : tileCountForWidth(window.innerWidth),
+  );
+  const contextLosses = useRef(0);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -157,6 +177,12 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
       setFailed(true);
       return;
     }
+    const wantedCount = tileCountForWidth(mount.clientWidth || window.innerWidth);
+    if (wantedCount !== tileCount) {
+      setTileCount(wantedCount);
+      return;
+    }
+    const specs = pickTileSpecs(tileCount);
 
     const reducedMotion =
       typeof window.matchMedia === "function" &&
@@ -178,6 +204,23 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
     renderer.domElement.style.height = "100%";
     renderer.domElement.setAttribute("aria-hidden", "true");
     mount.appendChild(renderer.domElement);
+    // Horizontal drags spin the orbit; vertical swipes still scroll the page.
+    const prevTouchAction = mount.style.touchAction;
+    mount.style.touchAction = "pan-y";
+
+    // ---- Context loss: rebuild when the GPU comes back, else show fallback --
+    let contextLost = false;
+    const stopContextWatch = watchContextLoss(renderer.domElement, {
+      onLost: () => {
+        contextLost = true;
+        cancelAnimationFrame(raf);
+        contextLosses.current += 1;
+        if (contextLosses.current > MAX_CONTEXT_LOSSES) setFailed(true);
+      },
+      onRestored: () => setGeneration((g) => g + 1),
+      onGiveUp: () => setFailed(true),
+      timeoutMs: 3000,
+    });
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -242,6 +285,8 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
     const faceGeometry = new THREE.PlaneGeometry(1.34, 0.84);
     const tiles: {
       group: THREE.Group;
+      spec: TileSpec;
+      faceTex: THREE.CanvasTexture;
       slot: number;
       from: number;
       to: number;
@@ -249,12 +294,12 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
     }[] = [];
     const disposables: { dispose: () => void }[] = [tileGeometry, faceGeometry];
 
-    const slotCount = TILE_SPECS.length;
+    const slotCount = specs.length;
     const orbitRadiusX = 4.6;
     const orbitRadiusZ = 2.3;
     const slotAngle = (slot: number) => (slot / slotCount) * Math.PI * 2;
 
-    TILE_SPECS.forEach((spec, i) => {
+    specs.forEach((spec, i) => {
       const group = new THREE.Group();
       const bodyMat = new THREE.MeshPhysicalMaterial({
         color: spec.color,
@@ -272,7 +317,7 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
       group.add(face);
       disposables.push(bodyMat, faceMat, faceTex);
       world.add(group);
-      tiles.push({ group, slot: i, from: i, to: i, bob: Math.random() * Math.PI * 2 });
+      tiles.push({ group, spec, faceTex, slot: i, from: i, to: i, bob: Math.random() * Math.PI * 2 });
     });
 
     // Soft contact shadow under the whole composition
@@ -293,7 +338,7 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
 
     const startSwap = (t: number) => {
       // Trade a working shift for an OFF day when possible, like the app does.
-      const offIdx = tiles.findIndex((tile, idx) => TILE_SPECS[idx].label === "OFF" && Math.random() < 0.6);
+      const offIdx = tiles.findIndex((tile) => tile.spec.label === "OFF" && Math.random() < 0.6);
       const a = offIdx >= 0 ? offIdx : Math.floor(Math.random() * tiles.length);
       let b = Math.floor(Math.random() * tiles.length);
       if (b === a) b = (a + 3) % tiles.length;
@@ -333,52 +378,18 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
       tile.group.scale.setScalar(scale);
     };
 
-    // ---- Interaction -----------------------------------------------------------
-    const pointer = { x: 0, y: 0 };
-    const look = { x: 0, y: 0 };
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = mount.getBoundingClientRect();
-      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-    };
-    const onPointerLeave = () => {
-      pointer.x = 0;
-      pointer.y = 0;
-    };
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    mount.addEventListener("pointerleave", onPointerLeave);
-
-    // ---- Sizing --------------------------------------------------------------
-    const resize = () => {
-      const w = mount.clientWidth || 1;
-      const h = mount.clientHeight || 1;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      // Pull back on narrow screens so the whole orbit stays in frame
-      camera.position.z = camera.aspect < 1 ? 17.5 : camera.aspect < 1.4 ? 14 : 12.5;
-      camera.updateProjectionMatrix();
-    };
-    const ro = new ResizeObserver(resize);
-    ro.observe(mount);
-    resize();
-
-    // ---- Render loop (paused when off-screen or tab hidden) -----------------
+    // ---- Render loop (paused when off-screen, tab hidden or context lost) ---
     let visible = true;
-    const io = new IntersectionObserver(
-      (entries) => {
-        visible = entries.some((en) => en.isIntersecting);
-        if (visible) loop();
-      },
-      { threshold: 0 },
-    );
-    io.observe(mount);
-
     const clock = new THREE.Clock();
     let raf = 0;
     let elapsed = 0;
+    const spinCtl = new SpinMomentum();
+    const pointer = { x: 0, y: 0 };
+    const look = { x: 0, y: 0 };
 
     const renderFrame = (t: number, dt: number) => {
-      const spin = reducedMotion ? 0.35 : t * 0.08;
+      if (!reducedMotion) spinCtl.step(dt);
+      const spin = (reducedMotion ? 0.35 : t * 0.08) + spinCtl.angle;
 
       if (!reducedMotion) {
         if (t >= nextSwapAt && !swapPair) startSwap(t);
@@ -401,7 +412,7 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
       emblem.rotation.x = Math.sin(t * 0.45) * 0.08;
       emblem.position.y = Math.sin(t * 0.9) * 0.08 + 0.1;
 
-      // Parallax toward pointer
+      // Parallax toward pointer / tilt
       const k = Math.min(1, dt * 4);
       look.x += (pointer.x - look.x) * k;
       look.y += (pointer.y - look.y) * k;
@@ -413,38 +424,221 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
 
     function loop() {
       cancelAnimationFrame(raf);
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden || contextLost) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       elapsed += dt;
       renderFrame(elapsed, dt);
-      if (!reducedMotion) raf = requestAnimationFrame(loop);
+      raf = requestAnimationFrame(loop);
     }
 
+    // Reduced motion: no loop. Render on demand, at most once per frame.
+    const onDemand = rafThrottle(() => {
+      if (!visible || document.hidden || contextLost) return;
+      renderFrame(1.5, 1);
+    });
+    const requestRender = () => {
+      if (reducedMotion) onDemand.schedule();
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        visible = entries.some((en) => en.isIntersecting);
+        if (!visible) return;
+        if (reducedMotion) requestRender();
+        else loop();
+      },
+      { threshold: 0 },
+    );
+    io.observe(mount);
+
     const onVisibility = () => {
-      if (!document.hidden) {
-        clock.getDelta();
-        loop();
-      }
+      if (document.hidden) return;
+      clock.getDelta();
+      if (reducedMotion) requestRender();
+      else loop();
     };
     document.addEventListener("visibilitychange", onVisibility);
 
-    if (reducedMotion) {
-      // Static, but still respond to pointer with a single re-render
-      renderFrame(1.5, 1);
-      const rerender = () => renderFrame(1.5, 1);
-      window.addEventListener("pointermove", rerender, { passive: true });
-      disposables.push({ dispose: () => window.removeEventListener("pointermove", rerender) });
-    } else {
-      loop();
-    }
+    // ---- Labels: redraw once Inter has loaded ------------------------------
+    const cancelFontWait = whenFontReady(document.fonts, LABEL_FONT, () => {
+      tiles.forEach((tile) => {
+        drawTileFace(tile.faceTex.image as HTMLCanvasElement, tile.spec);
+        tile.faceTex.needsUpdate = true;
+      });
+      requestRender();
+    });
+
+    // ---- Tooltips ----------------------------------------------------------
+    const tip = tipRef.current;
+    let tipTimer: ReturnType<typeof setTimeout> | undefined;
+    let tipIndex: number | null = null;
+    const hideTip = () => {
+      clearTimeout(tipTimer);
+      tipIndex = null;
+      if (tip) tip.style.opacity = "0";
+    };
+    const tileAt = (clientX: number, clientY: number) => {
+      const rect = mount.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const ndc = {
+        x: ((clientX - rect.left) / rect.width) * 2 - 1,
+        y: -(((clientY - rect.top) / rect.height) * 2 - 1),
+      };
+      return pickTile(
+        camera,
+        ndc,
+        tiles.map((tl) => tl.group),
+      );
+    };
+    const showTip = (index: number, clientX: number, clientY: number, autoHideMs?: number) => {
+      if (!tip) return;
+      const rect = mount.getBoundingClientRect();
+      if (index !== tipIndex) tip.textContent = tileTooltip(tiles[index].spec);
+      tipIndex = index;
+      tip.style.left = `${clientX - rect.left}px`;
+      tip.style.top = `${clientY - rect.top}px`;
+      tip.style.opacity = "1";
+      clearTimeout(tipTimer);
+      if (autoHideMs) tipTimer = setTimeout(hideTip, autoHideMs);
+    };
+
+    // ---- Interaction: drag-to-spin, hover parallax, tap/hover tooltips ----
+    let usingTilt = false;
+    let tiltBaseline: number | null = null;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (tiltBaseline == null && e.beta != null) tiltBaseline = e.beta;
+      const tilt = tiltToParallax(e.beta, e.gamma, tiltBaseline ?? 45);
+      if (!tilt) return;
+      usingTilt = true;
+      pointer.x = tilt.x;
+      pointer.y = tilt.y;
+    };
+    const onOrientationChange = () => {
+      tiltBaseline = null;
+    };
+    const coarsePointer =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const canTilt = !reducedMotion && coarsePointer && typeof window.DeviceOrientationEvent !== "undefined";
+    let tiltListening = false;
+    const listenForTilt = () => {
+      if (tiltListening) return;
+      tiltListening = true;
+      window.addEventListener("deviceorientation", onOrientation);
+      window.addEventListener("orientationchange", onOrientationChange);
+    };
+    const orientationApi = (window.DeviceOrientationEvent ?? undefined) as unknown as
+      | OrientationPermission
+      | undefined;
+    // iOS asks for motion permission, and only from inside a tap.
+    const needsTiltPermission = canTilt && typeof orientationApi?.requestPermission === "function";
+    let askedTiltPermission = false;
+    if (canTilt && !needsTiltPermission) listenForTilt();
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      spinCtl.grab(e.clientX, e.timeStamp);
+      try {
+        mount.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer already gone */
+      }
+      mount.style.cursor = "grabbing";
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (spinCtl.dragging) {
+        spinCtl.drag(e.clientX, e.timeStamp);
+        if (spinCtl.dragDistance > TAP_SLOP_PX) hideTip();
+        requestRender();
+        return;
+      }
+      if (e.pointerType === "touch") return;
+      const p = parallaxFromPointer(mount.getBoundingClientRect(), e.clientX, e.clientY);
+      pointer.x = p?.x ?? 0;
+      pointer.y = p?.y ?? 0;
+      if (e.pointerType === "mouse") {
+        const idx = tileAt(e.clientX, e.clientY);
+        if (idx == null) hideTip();
+        else showTip(idx, e.clientX, e.clientY);
+      }
+      requestRender();
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (!spinCtl.dragging) return;
+      const wasTap = spinCtl.dragDistance <= TAP_SLOP_PX;
+      spinCtl.release(e.timeStamp, { momentum: !reducedMotion });
+      mount.style.cursor = "";
+      if (e.type === "pointerup" && wasTap && e.pointerType !== "mouse") {
+        const idx = tileAt(e.clientX, e.clientY);
+        if (idx == null) hideTip();
+        else showTip(idx, e.clientX, e.clientY, TAP_TOOLTIP_MS);
+      }
+      if (e.type === "pointerup" && needsTiltPermission && !askedTiltPermission) {
+        askedTiltPermission = true;
+        orientationApi!
+          .requestPermission!()
+          .then((state) => {
+            if (state === "granted") listenForTilt();
+          })
+          .catch(() => {});
+      }
+      requestRender();
+    };
+    const onPointerLeave = (e: PointerEvent) => {
+      if (spinCtl.dragging) return;
+      if (!usingTilt || e.pointerType !== "touch") {
+        pointer.x = 0;
+        pointer.y = 0;
+      }
+      if (e.pointerType === "mouse") hideTip();
+      requestRender();
+    };
+    mount.addEventListener("pointerdown", onPointerDown);
+    mount.addEventListener("pointermove", onPointerMove, { passive: true });
+    mount.addEventListener("pointerup", onPointerUp);
+    mount.addEventListener("pointercancel", onPointerUp);
+    mount.addEventListener("pointerleave", onPointerLeave);
+
+    // ---- Sizing --------------------------------------------------------------
+    const resize = () => {
+      const w = mount.clientWidth || 1;
+      const h = mount.clientHeight || 1;
+      if (tileCountForWidth(w) !== tileCount) {
+        setTileCount(tileCountForWidth(w));
+        return;
+      }
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      // Pull back on narrow screens so the whole orbit stays in frame
+      camera.position.z = camera.aspect < 1 ? 17.5 : camera.aspect < 1.4 ? 14 : 12.5;
+      camera.updateProjectionMatrix();
+      requestRender();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(mount);
+    resize();
+
+    if (reducedMotion) renderFrame(1.5, 1);
+    else loop();
 
     return () => {
       cancelAnimationFrame(raf);
+      onDemand.cancel();
+      cancelFontWait();
+      clearTimeout(tipTimer);
+      stopContextWatch();
       io.disconnect();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pointermove", onPointerMove);
+      mount.removeEventListener("pointerdown", onPointerDown);
+      mount.removeEventListener("pointermove", onPointerMove);
+      mount.removeEventListener("pointerup", onPointerUp);
+      mount.removeEventListener("pointercancel", onPointerUp);
       mount.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("deviceorientation", onOrientation);
+      window.removeEventListener("orientationchange", onOrientationChange);
+      mount.style.cursor = "";
+      mount.style.touchAction = prevTouchAction;
+      if (tip) tip.style.opacity = "0";
       scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (mesh.isMesh) {
@@ -459,9 +653,23 @@ export default function Hero3D({ className = "", fallback = null }: Hero3DProps)
       renderer.dispose();
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [generation, tileCount]);
 
   if (failed) return <>{fallback}</>;
 
-  return <div ref={mountRef} className={className} role="img" aria-label="Animated 3D illustration of shift tiles trading places around the Shift Trading Optimizer emblem" />;
+  return (
+    <div
+      ref={mountRef}
+      className={className}
+      role="img"
+      aria-label="Animated 3D illustration of shift tiles trading places around the Shift Trading Optimizer emblem. Drag to spin."
+    >
+      <div
+        ref={tipRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute z-10 whitespace-nowrap rounded-full border border-white bg-white/90 px-3 py-1 text-[12px] font-bold text-swa-blue-dark shadow-md backdrop-blur-sm transition-opacity duration-150"
+        style={{ opacity: 0, transform: "translate(-50%, calc(-100% - 14px))", left: 0, top: 0 }}
+      />
+    </div>
+  );
 }

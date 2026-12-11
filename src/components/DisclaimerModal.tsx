@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   X,
 } from "lucide-react";
-import appEmblemIcon from "../assets/images/app_emblem_icon_1796807078603.jpg";
+import appEmblemIcon from "../assets/images/app-emblem.webp";
 
 export const DISCLAIMER_VERSION = "v1";
 
