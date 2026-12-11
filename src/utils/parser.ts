@@ -1,30 +1,35 @@
 import { Employee, Shift, ShiftClass, DaySchedule } from '../types';
 import * as xlsx from 'xlsx';
 
+// Turn spreadsheet bytes (.xlsx, .xls, .csv, ...) into a 2D array of strings.
+// Every sheet is included, with two empty spacer rows after each one.
+export function workbookToRows(data: ArrayBuffer): string[][] {
+  const workbook = xlsx.read(data, { type: 'array' });
+  const allRows: string[][] = [];
+
+  for (const sheetName of workbook.SheetNames) {
+    const worksheet = workbook.Sheets[sheetName];
+    // raw: false ensures formatted text (e.g. dates formatting) is preserved
+    const rawRows = xlsx.utils.sheet_to_json<any[]>(worksheet, { header: 1, defval: '', raw: false });
+    const rows = rawRows.map(row =>
+      row.map(cell => cell != null ? String(cell) : '')
+    );
+    if (rows.length > 0) {
+      allRows.push(...rows);
+      // Add a spacer row between sheets just in case to reset logic
+      allRows.push([], []);
+    }
+  }
+  return allRows;
+}
+
 // Parse an Excel file into a 2D array of strings
 export async function parseExcelFile(file: File): Promise<string[][]> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const data = e.target?.result;
-        const workbook = xlsx.read(data, { type: 'array' });
-        const allRows: string[][] = [];
-        
-        for (const sheetName of workbook.SheetNames) {
-          const worksheet = workbook.Sheets[sheetName];
-          // raw: false ensures formatted text (e.g. dates formatting) is preserved
-          const rawRows = xlsx.utils.sheet_to_json<any[]>(worksheet, { header: 1, defval: '', raw: false });
-          const rows = rawRows.map(row => 
-            row.map(cell => cell != null ? String(cell) : '')
-          );
-          if (rows.length > 0) {
-            allRows.push(...rows);
-            // Add a spacer row between sheets just in case to reset logic
-            allRows.push([], []);
-          }
-        }
-        resolve(allRows);
+        resolve(workbookToRows(e.target?.result as ArrayBuffer));
       } catch (err) {
         reject(err);
       }
