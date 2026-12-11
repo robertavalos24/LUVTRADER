@@ -55,8 +55,8 @@ import Hero3D from "./components/Hero3D";
 import TiltCard from "./components/TiltCard";
 import { TradeOptionsCard, TradeProposalCard, displayName } from "./components/TradeCards";
 import type { ProposedWeekPlan } from "./utils/weekPlanner";
-import appEmblemIcon from "./assets/images/app_emblem_icon_1796807078603.jpg";
-import shiftTradingBanner from "./assets/images/shift_trading_banner_1796807063496.jpg";
+import appEmblemIcon from "./assets/images/app-emblem.webp";
+import shiftTradingBanner from "./assets/images/shift-trading-banner.webp";
 import {
   auth,
   onAuthStateChanged,
