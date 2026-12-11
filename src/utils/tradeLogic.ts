@@ -221,6 +221,64 @@ function getRestHours(prevShiftStartStr: string, prevShiftEndStr: string, nextSh
   return nextStartTimeRelativeToDay1 - prevEndTimeRelativeToDay1;
 }
 
+/** An employee's shifts on a day once a traded-away shift is removed. */
+function shiftsAfterRemoval(employee: Employee, day: string | null, removedDate?: string, removedShift?: Shift): Shift[] {
+  if (!day) return [];
+  const shifts = employee.schedule[day]?.shifts || [];
+  if (day !== removedDate || !removedShift) return shifts;
+  return shifts.filter((s) => s !== removedShift);
+}
+
+function endRel(s: Shift): number {
+  const st = parseHours(s.startTime);
+  const en = parseHours(s.endTime);
+  return st > en ? 24 + en : en;
+}
+
+function latestOf(shifts: Shift[]): Shift | null {
+  return shifts.length ? shifts.reduce((a, b) => (endRel(b) > endRel(a) ? b : a), shifts[0]) : null;
+}
+
+function earliestOf(shifts: Shift[]): Shift | null {
+  return shifts.length
+    ? shifts.reduce((a, b) => (parseHours(b.startTime) < parseHours(a.startTime) ? b : a), shifts[0])
+    : null;
+}
+
+function describeShifts(shifts: Shift[]): string {
+  return shifts.length ? shifts.map((s) => `${s.startTime} - ${s.endTime}`).join(', ') : 'OFF';
+}
+
+/**
+ * Day before / day after a newly picked-up shift, as the schedule will look
+ * after the trade (the shift given away in the same trade is removed).
+ */
+function neighborsAfterTrade(
+  employee: Employee,
+  pickupDate: string,
+  pickup: Shift,
+  dates: string[],
+  datesIdxMap: Map<string, number>,
+  removedDate?: string,
+  removedShift?: Shift,
+) {
+  const idx = datesIdxMap.get(pickupDate) ?? 0;
+  const prevDate = idx > 0 ? dates[idx - 1] : null;
+  const nextDate = idx < dates.length - 1 ? dates[idx + 1] : null;
+  const prevShifts = shiftsAfterRemoval(employee, prevDate, removedDate, removedShift);
+  const nextShifts = shiftsAfterRemoval(employee, nextDate, removedDate, removedShift);
+  const latestPrev = latestOf(prevShifts);
+  const earliestNext = earliestOf(nextShifts);
+  const nextHasShortback = nextShifts.length > 0 && checkNextDayShortback(pickup.startTime, pickup.endTime, nextShifts);
+  return {
+    prevInfo: describeShifts(prevShifts),
+    nextInfo: describeShifts(nextShifts),
+    nextInfoTagged: describeShifts(nextShifts) + (nextHasShortback ? ' (Shortback!)' : ''),
+    prevRest: latestPrev ? getRestHours(latestPrev.startTime, latestPrev.endTime, pickup.startTime) : undefined,
+    nextRest: earliestNext ? getRestHours(pickup.startTime, pickup.endTime, earliestNext.startTime) : undefined,
+  };
+}
+
 function causesShortback(
   employee: Employee,
   selectedDate: string,
@@ -229,15 +287,19 @@ function causesShortback(
   datesIdxMap: Map<string, number>,
   latestShiftMap: Map<string, Map<string, Shift | null>>,
   earliestShiftMap: Map<string, Map<string, Shift | null>>,
-  dropDate?: string
+  dropDate?: string,
+  droppedShift?: Shift
 ): boolean {
   const dateIdx = datesIdxMap.get(selectedDate);
   if (dateIdx === undefined) return false;
   const prevDate = dateIdx > 0 ? dates[dateIdx - 1] : null;
   const nextDate = dateIdx < dates.length - 1 ? dates[dateIdx + 1] : null;
 
-  if (prevDate && prevDate !== dropDate) {
-     const latestShift = latestShiftMap.get(employee.name)?.get(prevDate);
+  if (prevDate) {
+     // On the day given away in this trade, only the shifts kept still count.
+     const latestShift = prevDate === dropDate
+       ? (droppedShift ? latestOf(shiftsAfterRemoval(employee, prevDate, dropDate, droppedShift)) : null)
+       : latestShiftMap.get(employee.name)?.get(prevDate);
      if (latestShift) {
         const rest = getRestHours(latestShift.startTime, latestShift.endTime, newShift.startTime);
         if (isShortback(
@@ -248,8 +310,10 @@ function causesShortback(
      }
   }
 
-  if (nextDate && nextDate !== dropDate) {
-     const earliestShift = earliestShiftMap.get(employee.name)?.get(nextDate);
+  if (nextDate) {
+     const earliestShift = nextDate === dropDate
+       ? (droppedShift ? earliestOf(shiftsAfterRemoval(employee, nextDate, dropDate, droppedShift)) : null)
+       : earliestShiftMap.get(employee.name)?.get(nextDate);
      if (earliestShift) {
         const rest = getRestHours(newShift.startTime, newShift.endTime, earliestShift.startTime);
         if (isShortback(
@@ -623,12 +687,6 @@ export function findTrades(
                dropDayString = otherShifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ');
            }
 
-           let prevDayString = 'OFF';
-           const prevDate = dateIdx > 0 ? dates[dateIdx - 1] : null;
-           if (prevDate && other.schedule[prevDate] && other.schedule[prevDate].shifts.length > 0) {
-               prevDayString = other.schedule[prevDate].shifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ');
-           }
-
            // Find a returnDate
            for (const returnDate of dates) {
               if (returnDate === date) continue;
@@ -653,92 +711,39 @@ export function findTrades(
                       if (isSeniorShift(ms) && !hasSeniorShifts(other)) continue;
                       if (isSeniorShift(os2) && !hasSeniorShifts(me)) continue;
 
-                      const pShortback = causesShortback(other, date, ms, dates, datesIdxMap, latestShiftMap, earliestShiftMap, returnDate);
-                      const mShortback = causesShortback(me, returnDate, os2, dates, datesIdxMap, latestShiftMap, earliestShiftMap, date);
+                      const pShortback = causesShortback(other, date, ms, dates, datesIdxMap, latestShiftMap, earliestShiftMap, returnDate, os2);
+                      const mShortback = causesShortback(me, returnDate, os2, dates, datesIdxMap, latestShiftMap, earliestShiftMap, date, ms);
                       const isShortback = pShortback || mShortback;
 
                       if (!allowShortbacks && mShortback) continue;
                       if (!coworkerAllowShortbacks && pShortback) continue;
 
-                      let nextDayString = 'OFF';
-                      if (nextDate && other.schedule[nextDate] && other.schedule[nextDate].shifts.length > 0) {
-                         const causesNextDaySb = checkNextDayShortback(ms.startTime, ms.endTime, other.schedule[nextDate].shifts);
-                         nextDayString = other.schedule[nextDate].shifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ');
-                         if (causesNextDaySb) nextDayString += ' (Shortback!)';
-                      }
+                      // What each person's neighbouring days look like once this trade happens.
+                      const partnerAfter = neighborsAfterTrade(other, date, ms, dates, datesIdxMap, returnDate, os2);
+                      const meAfter = neighborsAfterTrade(me, returnDate, os2, dates, datesIdxMap, date, ms);
 
                       matches.push({
                          partnerName: other.name,
                          date, 
                          returnDate: returnDate,
                          type: 'Cross-Day Swap',
-                         partnerPrevRestHours: (() => {
-                           if (prevDate) {
-                             const latestShift = latestShiftMap.get(other.name)?.get(prevDate);
-                             if (latestShift) {
-                               return getRestHours(latestShift.startTime, latestShift.endTime, ms.startTime);
-                             }
-                           }
-                           return undefined;
-                         })(),
-                         partnerNextRestHours: (() => {
-                           if (nextDate) {
-                             const earliestShift = earliestShiftMap.get(other.name)?.get(nextDate);
-                             if (earliestShift) {
-                               return getRestHours(ms.startTime, ms.endTime, earliestShift.startTime);
-                             }
-                           }
-                           return undefined;
-                         })(),
-                         myPrevRestHours: (() => {
-                           const rIdx = datesIdxMap.get(returnDate) ?? 0;
-                           const rPrevDate = rIdx > 0 ? dates[rIdx - 1] : null;
-                           if (rPrevDate) {
-                             const latestShift = latestShiftMap.get(me.name)?.get(rPrevDate);
-                             if (latestShift) {
-                               return getRestHours(latestShift.startTime, latestShift.endTime, os2.startTime);
-                             }
-                           }
-                           return undefined;
-                         })(),
-                         myNextRestHours: (() => {
-                           const rIdx = datesIdxMap.get(returnDate) ?? 0;
-                           const rNextDate = rIdx < dates.length - 1 ? dates[rIdx + 1] : null;
-                           if (rNextDate) {
-                             const earliestShift = earliestShiftMap.get(me.name)?.get(rNextDate);
-                             if (earliestShift) {
-                               return getRestHours(os2.startTime, os2.endTime, earliestShift.startTime);
-                             }
-                           }
-                           return undefined;
-                         })(),
-                         myPrevDayInfo: (() => {
-                           const idx = datesIdxMap.get(returnDate) ?? 0;
-                           const prevD = idx > 0 ? dates[idx - 1] : null;
-                           return prevD && me.schedule[prevD] && me.schedule[prevD].shifts.length > 0
-                             ? me.schedule[prevD].shifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ')
-                             : 'OFF';
-                         })(),
+                         partnerPrevRestHours: partnerAfter.prevRest,
+                         partnerNextRestHours: partnerAfter.nextRest,
+                         myPrevRestHours: meAfter.prevRest,
+                         myNextRestHours: meAfter.nextRest,
+                         myPrevDayInfo: meAfter.prevInfo,
                          myDropDayInfo: (() => {
                            const returnShifts = me.schedule[returnDate]?.shifts || [];
                            return returnShifts.length > 0
                              ? returnShifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ')
                              : 'OFF';
                          })(),
-                         myNextDayInfo: (() => {
-                           const idx = datesIdxMap.get(returnDate) ?? 0;
-                           const nextD = idx < dates.length - 1 ? dates[idx + 1] : null;
-                           if (nextD && me.schedule[nextD] && me.schedule[nextD].shifts.length > 0) {
-                             const hasSb = checkNextDayShortback(os2.startTime, os2.endTime, me.schedule[nextD].shifts);
-                             return me.schedule[nextD].shifts.map(s => `${s.startTime} - ${s.endTime}`).join(', ') + (hasSb ? ' (Shortback!)' : '');
-                           }
-                           return 'OFF';
-                         })(),
+                         myNextDayInfo: meAfter.nextInfoTagged,
                          myShiftInfo: `${ms.startTime} - ${ms.endTime} (${ms.shiftClass})`,
                          theirShiftInfo: `${os2.startTime} - ${os2.endTime} (${os2.shiftClass})`,
-                         partnerPrevDayInfo: prevDayString,
+                         partnerPrevDayInfo: partnerAfter.prevInfo,
                          partnerDropDayInfo: dropDayString,
-                         partnerNextDayInfo: nextDayString,
+                         partnerNextDayInfo: partnerAfter.nextInfoTagged,
                          isShortback,
                          droppedHoliday: isShiftHolidayPay(date, ms, dates, datesIdxMap),
                          pickedUpHoliday: isShiftHolidayPay(returnDate, os2, dates, datesIdxMap),
