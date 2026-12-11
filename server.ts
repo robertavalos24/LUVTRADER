@@ -10,6 +10,8 @@ import {
   sniffImageType,
   SUPPORTED_IMAGE_TYPES,
 } from './serverSecurity';
+import { securityHeaders, inlineScriptHashes } from './securityHeaders';
+import firebaseConfig from './firebase-applet-config.json';
 
 // Use memory storage for the uploaded image so we don't save to disk
 const upload = multer({
@@ -34,6 +36,26 @@ async function startServer() {
   const PORT = 3000;
 
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+
+  // Security headers (CSP, nosniff, ...). In production the CSP allows the
+  // single-file build's inline script by hash, so it must be read at startup.
+  const isProduction = process.env.NODE_ENV === 'production';
+  let scriptHashes: string[] = [];
+  if (isProduction) {
+    const indexPath = path.join(process.cwd(), 'dist', 'index.html');
+    try {
+      scriptHashes = inlineScriptHashes(fs.readFileSync(indexPath, 'utf8'));
+    } catch (err) {
+      console.error(`Could not read ${indexPath} for the CSP script hashes:`, err);
+    }
+  }
+  app.use(securityHeaders({
+    dev: !isProduction,
+    scriptHashes,
+    firebaseAuthDomain: firebaseConfig.authDomain,
+    frameAncestors: process.env.FRAME_ANCESTORS ? process.env.FRAME_ANCESTORS.split(/\s+/) : undefined,
+  }));
   app.use(express.json({ limit: '1mb' }));
 
   // API Route to download the standalone HTML app
@@ -123,7 +145,7 @@ Rules:
   });
 
   // Vite middleware for development
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
