@@ -3277,7 +3277,7 @@ export default function App() {
 
             {/* My Schedule Banner */}
             {me && (
-              <section className="surface-3d rise-in rise-in-2 rounded-2xl p-5 flex-shrink-0 flex flex-col gap-4">
+              <section className="surface-3d rise-in rise-in-2 rounded-2xl p-3 sm:p-5 flex-shrink-0 flex flex-col gap-4">
                 <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-200/80 pb-4">
                   <div className="flex flex-col gap-3 min-w-0 w-full lg:w-auto">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -3429,8 +3429,8 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-col gap-2 relative mt-2 px-6">
-                  <div className="flex items-center justify-between mb-2 px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                <div className="flex flex-col gap-2 relative mt-2 px-0 sm:px-6">
+                  <div className="flex items-center justify-between mb-2 px-1 sm:px-4 py-1 sm:py-2 bg-slate-50 border border-slate-200 rounded-lg">
                     <button
                         onClick={() =>
                           setCurrentMonth(
@@ -3441,7 +3441,8 @@ export default function App() {
                             ),
                           )
                         }
-                        className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-600"
+                        aria-label="Previous month"
+                        className="p-2.5 sm:p-1 hover:bg-slate-200 rounded-lg transition-colors text-slate-600"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </button>
@@ -3461,12 +3462,13 @@ export default function App() {
                             ),
                           )
                         }
-                        className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-600"
+                        aria-label="Next month"
+                        className="p-2.5 sm:p-1 hover:bg-slate-200 rounded-lg transition-colors text-slate-600"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-7 gap-3 mb-2">
+                    <div className="grid grid-cols-7 gap-1 sm:gap-3 mb-2">
                       {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
                         (d) => (
                           <div
@@ -3478,7 +3480,7 @@ export default function App() {
                         ),
                       )}
                     </div>
-                    <div className="cal-grid grid grid-cols-7 gap-2 sm:gap-3 pb-2">
+                    <div className="cal-grid grid grid-cols-7 gap-1 sm:gap-3 pb-2">
                       {calendarDays.map((dateObj, idx) => {
                         const key = `${dateObj.getFullYear()}-${dateObj.getMonth() + 1}-${dateObj.getDate()}`;
                         const dateStr = parsedDatesMap.get(key);
@@ -3595,7 +3597,7 @@ export default function App() {
                               }
                             }}
                             className={classNames(
-                              "cal-cell text-slate-900 border rounded-xl p-2 flex flex-col items-center relative min-h-[105px] shadow-sm group select-none cursor-pointer",
+                              "cal-cell text-slate-900 border rounded-lg sm:rounded-xl p-1 sm:p-2 flex flex-col items-center relative min-w-0 min-h-[84px] sm:min-h-[105px] shadow-sm group select-none cursor-pointer",
                               cellBgBorderClasses,
                               !isCurrentMonth ? "opacity-30 bg-slate-50" : "",
                               isSelected
@@ -3611,11 +3613,11 @@ export default function App() {
                                 : "",
                             )}
                           >
-                            <div className="w-full flex justify-between items-start mb-1 px-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="w-full flex justify-between items-start mb-1 px-0 sm:px-1">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                                 {day?.isHoliday && (
                                   <span className={classNames(
-                                    "w-max px-1.5 py-0.5 text-[8px] rounded font-black uppercase tracking-wider shadow-sm border flex items-center gap-0.5",
+                                    "hidden sm:flex w-max px-1.5 py-0.5 text-[8px] rounded font-black uppercase tracking-wider shadow-sm border items-center gap-0.5",
                                     isHolidayMode
                                       ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white border-amber-500 animate-pulse"
                                       : "bg-red-100/80 border-red-200 text-red-700"
@@ -3637,12 +3639,12 @@ export default function App() {
                                 >
                                   {dateObj.getDate()}
                                   {isToday && (
-                                    <span className="px-1 text-[8px] bg-green-100 text-yellow-800 rounded font-black uppercase tracking-wider">
+                                    <span className="hidden sm:inline px-1 text-[8px] bg-green-100 text-yellow-800 rounded font-black uppercase tracking-wider">
                                       Today
                                     </span>
                                   )}
                                   {isWorkSelected && (
-                                    <span className="px-1 text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-200 rounded font-black uppercase tracking-wider">
+                                    <span className="hidden sm:inline px-1 text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-200 rounded font-black uppercase tracking-wider">
                                       Work
                                     </span>
                                   )}
@@ -3660,14 +3662,15 @@ export default function App() {
                                     );
                                   }}
                                   className={classNames(
-                                    "p-1 rounded transition-all flex items-center justify-center",
+                                    "p-0.5 sm:p-1 rounded transition-all items-center justify-center shrink-0",
                                     isProtected
-                                      ? "text-slate-700 bg-slate-200 opacity-100 shadow-sm border border-slate-300"
-                                      : "text-slate-400 bg-slate-100 border border-slate-200 hover:bg-slate-200 hover:text-slate-700 opacity-0 group-hover:opacity-100",
+                                      ? "flex text-slate-700 bg-slate-200 opacity-100 shadow-sm border border-slate-300"
+                                      : "hidden sm:flex text-slate-400 bg-slate-100 border border-slate-200 hover:bg-slate-200 hover:text-slate-700 opacity-0 group-hover:opacity-100",
                                   )}
                                   title="Protect Day"
+                                  aria-label={isProtected ? "Unprotect day" : "Protect day"}
                                 >
-                                  <Shield className="w-4 h-4" />
+                                  <Shield className="w-3 h-3 sm:w-4 sm:h-4" />
                                 </button>
                               )}
                             </div>
@@ -3692,7 +3695,7 @@ export default function App() {
                                         }
                                       }}
                                       className={classNames(
-                                        "text-[10px] font-bold p-1.5 rounded-lg w-full border mt-1.5 transition-all shadow-sm flex flex-col gap-1 text-left",
+                                        "text-[9px] sm:text-[10px] font-bold p-0.5 sm:p-1.5 rounded-md sm:rounded-lg w-full min-w-0 border mt-1 sm:mt-1.5 transition-all shadow-sm flex flex-col gap-1 text-left",
                                         sc,
                                         isOT
                                           ? "border-orange-500 ring-1 ring-orange-400/70"
@@ -3720,8 +3723,12 @@ export default function App() {
                                                 : "Floor Shift (Can be worked by anyone)"
                                       }
                                     >
-                                      <div className="flex items-center justify-between gap-1 w-full">
-                                        <span className="font-bold text-slate-800 tracking-tight">{s.startTime} - {s.endTime}</span>
+                                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-between gap-0.5 sm:gap-1 w-full">
+                                        <span data-shift-time className="font-bold text-slate-800 tracking-tight tabular-nums flex flex-col items-center leading-tight sm:block sm:leading-normal">
+                                          <span>{s.startTime}</span>
+                                          <span className="hidden sm:inline"> - </span>
+                                          <span>{s.endTime}</span>
+                                        </span>
                                         <div className="flex items-center gap-1 shrink-0">
                                           {followsMid && <span className="text-[9px] shrink-0">⚠️</span>}
                                           {dateStr && (
@@ -3736,8 +3743,8 @@ export default function App() {
                                                 isOT
                                                   ? "bg-orange-600 text-white border border-orange-700 shadow-xs hover:bg-orange-700"
                                                   : clickAction === "overtime"
-                                                    ? "bg-orange-50 text-orange-700 border border-orange-300 hover:bg-orange-100"
-                                                    : "bg-white/80 text-slate-500 border border-slate-300 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-300 opacity-0 group-hover:opacity-100",
+                                                    ? "hidden sm:inline-block bg-orange-50 text-orange-700 border border-orange-300 hover:bg-orange-100"
+                                                    : "hidden sm:inline-block bg-white/80 text-slate-500 border border-slate-300 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-300 opacity-0 group-hover:opacity-100",
                                               )}
                                               title={isOT ? "Remove Overtime designation" : "Mark this shift as Overtime (OT)"}
                                             >
@@ -3747,7 +3754,7 @@ export default function App() {
                                         </div>
                                       </div>
                                       
-                                      <div className="flex items-center justify-between gap-1 w-full">
+                                      <div className="hidden sm:flex items-center justify-between gap-1 w-full">
                                         {isSeniorShift(s) ? (
                                           <span className="px-1.5 py-[1px] text-[8px] leading-none bg-amber-500 text-white font-extrabold rounded-md uppercase tracking-wider shrink-0 shadow-[0_1px_2px_rgba(217,119,6,0.2)]">
                                             SR 👑
@@ -3773,7 +3780,7 @@ export default function App() {
                             ) : isSchedulable ? (
                               <div
                                 className={classNames(
-                                  "text-[9px] font-bold mt-1 uppercase tracking-widest text-center",
+                                  "text-[8px] sm:text-[9px] font-bold mt-1 uppercase tracking-normal sm:tracking-widest text-center",
                                   isProtected
                                     ? "text-slate-500"
                                     : "text-slate-400",
@@ -3789,14 +3796,14 @@ export default function App() {
                                   e.stopPropagation();
                                   setSelectedCrewModalDate(dateStr);
                                 }}
-                                className="mt-auto w-full border-t border-slate-100 pt-1 text-[8.5px] text-slate-500 font-bold flex flex-col gap-0.5 hover:bg-swa-blue-light/50 hover:text-swa-blue duration-150 rounded px-1 cursor-pointer"
+                                className="mt-auto w-full min-w-0 border-t border-slate-100 pt-1 text-[8.5px] text-slate-500 font-bold flex flex-col gap-0.5 hover:bg-swa-blue-light/50 hover:text-swa-blue duration-150 rounded px-0 sm:px-1 cursor-pointer"
                                 title="Click to view scheduled coworker crew details for this day"
                               >
-                                <div className="flex justify-between items-center px-0.5">
-                                  <span className="text-slate-400 font-bold flex items-center gap-0.5">
+                                <div className="flex justify-center sm:justify-between items-center px-0 sm:px-0.5">
+                                  <span className="hidden sm:flex text-slate-400 font-bold items-center gap-0.5">
                                     Crew 👥
                                   </span>
-                                  <span className="font-bold flex gap-1 text-[8.5px]">
+                                  <span className="font-bold flex flex-wrap justify-center gap-x-1 leading-tight text-[8px] sm:text-[8.5px]">
                                     {othersStatus.sameShift.length > 0 && (
                                       <span
                                         className="text-swa-red"
@@ -4071,11 +4078,11 @@ export default function App() {
                     <tr
                       key={`${partnerName}-${dateStr}-${idx}`}
                       className={classNames(
-                        "hover:bg-swa-blue-light/30 transition-colors group",
+                        "trade-row hover:bg-swa-blue-light/30 transition-colors group",
                         trade.isShortback ? "bg-red-50/10" : "",
                       )}
                     >
-                      <td className="px-6 py-5 pl-14 border-l-[3px] border-l-transparent group-hover:border-l-swa-blue">
+                      <td data-label="I drop" className="px-6 py-5 pl-14 border-l-[3px] border-l-transparent group-hover:border-l-swa-blue">
                         <div className="flex flex-col gap-1.5 align-start">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wide font-mono">
@@ -4098,7 +4105,7 @@ export default function App() {
                           />
                         </div>
                       </td>
-                      <td className="px-6 py-5">
+                      <td data-label="Partner (pickup preview)" className="px-6 py-5">
                         <div className="flex flex-col gap-1.5 text-[10px] font-mono whitespace-nowrap bg-slate-50 border border-slate-200 p-2 rounded shadow-sm w-max">
                            <div className="flex gap-2 items-center">
                              <span className="text-slate-400 w-10 text-right uppercase tracking-[0.05em] text-[8px] font-sans font-bold">Prev</span> 
@@ -4169,7 +4176,7 @@ export default function App() {
                            </div>
                         </div>
                       </td>
-                      <td className="px-6 py-5">
+                      <td data-label="I pick up / take" className="px-6 py-5">
                         <div className="flex flex-col gap-1.5 align-start">
                           <div className="flex items-center gap-2 mb-1">
                             {trade.type === "Cross-Day Swap" ? (
@@ -4259,7 +4266,7 @@ export default function App() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-5">
+                      <td data-label="Action" className="px-6 py-5">
                         <div className="flex flex-col gap-2">
                           {trade.type === "Direct Swap" ? (
                             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-swa-blue-light text-swa-blue-dark border border-swa-silver w-max shadow-sm font-sans">
@@ -4761,7 +4768,7 @@ export default function App() {
 
                 return (
                   <div className="overflow-auto flex-grow rounded-b-xl border-b border-slate-200">
-                    <table className="w-full text-left text-sm whitespace-nowrap bg-white">
+                    <table className="trade-table w-full text-left text-sm whitespace-nowrap bg-white">
                       <thead className="bg-swa-blue text-white border-b border-swa-blue-dark text-[11px] font-bold uppercase tracking-wider sticky top-0 z-10 shadow-sm">
                         <tr>
                           <th className="px-6 py-4 w-[20%]">
