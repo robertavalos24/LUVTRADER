@@ -289,3 +289,52 @@ a[role="button"]:active {
     animation: none !important;
   }
 }
+
+/* ---- Trade table on phones: stack each trade into a card ---------------- */
+@media (max-width: 639px) {
+  .trade-table,
+  .trade-table tbody,
+  .trade-table tr,
+  .trade-table td {
+    display: block;
+    width: 100%;
+  }
+  .trade-table {
+    white-space: normal;
+  }
+  .trade-table thead {
+    display: none;
+  }
+  .trade-table td {
+    padding: 0.625rem 0.875rem;
+  }
+  .trade-table tr.trade-row {
+    padding: 0.5rem 0;
+    border-left: 3px solid var(--color-swa-blue, #304cb2);
+  }
+  .trade-table tr.trade-row td {
+    padding: 0.375rem 0.875rem;
+    border-left: 0;
+  }
+  /* Let headers, copy buttons and shift boxes wrap instead of running off-screen. */
+  .trade-table td .flex {
+    flex-wrap: wrap;
+  }
+  .trade-table td .w-max {
+    width: auto;
+    max-width: 100%;
+  }
+  .trade-table td .whitespace-nowrap {
+    white-space: normal;
+  }
+  .trade-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgb(100 116 139);
+  }
+}
