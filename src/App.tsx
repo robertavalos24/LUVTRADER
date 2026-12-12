@@ -45,6 +45,7 @@ import {
   parseDateString,
   resolveDateInRoster,
 } from "./utils/parser";
+import { filterByTradeMode, hiddenByTradeMode, hiddenTradesMessage } from "./utils/tradeModeHint";
 import { findTrades, isFuture, isSameCalendarYear, isShortback, getShiftClassFromTimeText, isSeniorShift, isOvertimeShift, hasSeniorShifts } from "./utils/tradeLogic";
 import { Employee, ShiftClass, TradeMatch, Shift } from "./types";
 import DirectionsModal from "./components/DirectionsModal";
@@ -1406,7 +1407,8 @@ export default function App() {
     return Array.from(set);
   }, [desiredDaysOff, selectedDayToTrade, selectedCrewModalDate]);
 
-  const trades = useMemo(() => {
+  // Searched in "All" mode so an empty list can say what the Trade Mode filter is hiding.
+  const allModeTrades = useMemo(() => {
     if (!me || targetTradeDates.length === 0) return [];
     return findTrades(
       me,
@@ -1415,7 +1417,7 @@ export default function App() {
       allowDoubles,
       filters,
       allowShortbacks,
-      outcomeFilter,
+      "All",
       computedProtectedDays,
       allowSplitDaysOff,
       protectTwoDaysOff,
@@ -1434,7 +1436,6 @@ export default function App() {
     allowDoubles,
     filters,
     allowShortbacks,
-    outcomeFilter,
     computedProtectedDays,
     allowSplitDaysOff,
     protectTwoDaysOff,
@@ -1447,11 +1448,16 @@ export default function App() {
     coworkerAllowShortbacks,
   ]);
 
-  const displayTrades = useMemo(() => {
+  const trades = useMemo(
+    () => filterByTradeMode(allModeTrades, outcomeFilter),
+    [allModeTrades, outcomeFilter],
+  );
+
+  const applyDisplayFilters = useCallback((source: TradeMatch[]) => {
     if (desiredDaysOff.length === 0 && !isOptimizeFiltered) {
       return [];
     }
-    let filtered = trades;
+    let filtered = source;
     if (desiredDaysOff.length > 0) {
       filtered = filtered.filter((t) => desiredDaysOff.includes(t.date));
     }
@@ -1512,7 +1518,15 @@ export default function App() {
     }
 
     return filtered;
-  }, [trades, desiredDaysOff, desiredWorkDays, recommendEmployeeFilter, onShiftOnly, me, employees, parsedDatesMap, dates, isOptimizeFiltered, optimizedPartners]);
+  }, [desiredDaysOff, desiredWorkDays, recommendEmployeeFilter, onShiftOnly, me, employees, parsedDatesMap, dates, isOptimizeFiltered, optimizedPartners]);
+
+  const displayTrades = useMemo(() => applyDisplayFilters(trades), [applyDisplayFilters, trades]);
+
+  // When the Trade Mode filter empties the list, count what the other mode would show.
+  const hiddenTradesHint = useMemo(() => {
+    if (displayTrades.length > 0 || outcomeFilter === "All") return null;
+    return hiddenByTradeMode(applyDisplayFilters(allModeTrades), outcomeFilter);
+  }, [displayTrades, outcomeFilter, applyDisplayFilters, allModeTrades]);
 
   const groupedTradesList = useMemo(() => {
     const list = Object.entries(
@@ -4055,6 +4069,24 @@ export default function App() {
                       <p className="font-medium text-sm text-slate-600">
                         No eligible trades found based on your current filters.
                       </p>
+                      {hiddenTradesHint && (
+                        <div
+                          data-testid="hidden-trades-hint"
+                          className="flex flex-col items-center gap-2"
+                        >
+                          <p className="text-sm text-slate-600">
+                            {hiddenTradesMessage(hiddenTradesHint)} Trade Mode is set to{" "}
+                            <span className="font-semibold">{hiddenTradesHint.mode}</span>.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setOutcomeFilter("All")}
+                            className="text-xs font-bold text-white bg-swa-blue hover:opacity-90 px-3 py-1.5 rounded-md shadow-sm cursor-pointer"
+                          >
+                            Show All Eligible Swaps
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 }
